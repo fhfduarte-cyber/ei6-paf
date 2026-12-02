@@ -1759,7 +1759,7 @@ const DENS_TBL=[["Isostatic","ATJ","Amsted/WV ATJ",1.76],["Isostatic","PFI-15","
   const kgOf=g=>g*1000;
   const cur=()=>{const el=$(tgt); const v=el?parseFloat(el.dataset.base!==undefined&&el.dataset.base!==''?el.dataset.base:el.value):NaN; return v};
   const list=()=>DENS_TBL.filter(r=>(!cat||r[0]===cat)&&(!q||(r[0]+' '+r[1]+' '+r[2]).toLowerCase().includes(q)));
-  function draw(){
+  function drawDens(){
     $('densCats').innerHTML=['All',...cats].map(c=>`<button type="button" data-c="${c==='All'?'':esc(c)}" aria-pressed="${(c==='All'?'':c)===cat}">${esc(c)}</button>`).join('');
     const L=list(), cv=cur(), tg=document.querySelector('.densTag[data-for="'+tgt+'"]'), tgg=tg&&!tg.hidden?tg.textContent.replace(/^Grade /,'').split(' · ')[0]:'', hit=r=>r[3]&&(tgg?r[1]===tgg:Math.abs(kgOf(r[3])-cv)<0.6);
     $('densRows').innerHTML=L.length?L.map(r=>{const i=DENS_TBL.indexOf(r);
@@ -1770,9 +1770,9 @@ const DENS_TBL=[["Isostatic","ATJ","Amsted/WV ATJ",1.76],["Isostatic","PFI-15","
   function densTag(id,r){const t=document.querySelector('.densTag[data-for="'+id+'"]'); if(!t)return;
     if(r){t.hidden=false;t.dataset.v=$(id).value;t.textContent='Grade '+r[1]+' · '+r[3].toFixed(2)+' g/cm³'}else{t.hidden=true;t.textContent=''}}
   ['dens','rDens','qDens'].forEach(id=>{const el=$(id); if(el)el.addEventListener('input',()=>{const t=document.querySelector('.densTag[data-for="'+id+'"]'); if(t&&!t.hidden&&t.dataset.v!==el.value)densTag(id,null)})});
-  document.querySelectorAll('.densbtn').forEach(b=>b.addEventListener('click',()=>{tgt=b.dataset.dens; q=''; cat=''; $('densQ').value=''; draw(); dlg.showModal(); $('densQ').focus()}));
-  $('densQ').addEventListener('input',e=>{q=e.target.value.trim().toLowerCase(); draw()});
-  $('densCats').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b)return; cat=b.dataset.c; draw()});
+  document.querySelectorAll('.densbtn').forEach(b=>b.addEventListener('click',()=>{tgt=b.dataset.dens; q=''; cat=''; $('densQ').value=''; drawDens(); dlg.showModal(); $('densQ').focus()}));
+  $('densQ').addEventListener('input',e=>{q=e.target.value.trim().toLowerCase(); drawDens()});
+  $('densCats').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b)return; cat=b.dataset.c; drawDens()});
   $('densRows').addEventListener('click',e=>{const tr=e.target.closest('tr[data-i]'); if(tr)pick(+tr.dataset.i)});
   $('densRows').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const tr=e.target.closest('tr[data-i]'); if(tr){e.preventDefault();pick(+tr.dataset.i)}}});
   dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
