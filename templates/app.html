@@ -530,6 +530,21 @@ table.lst td.r{white-space:nowrap}
 .proc small{font-size:10.5px;letter-spacing:.02em;color:var(--fg-muted);white-space:nowrap}
 .proc small.ok{color:var(--brand)}
 .proc small.ok::before{content:'✓ '}
+.pafnav{align-items:flex-start}
+.verbar{margin-left:auto;display:flex;align-items:flex-start;gap:8px;padding:0 4px 4px;flex:none}
+.verbar .vst{display:flex;flex-direction:column;align-items:center;gap:3px}
+.verbar .vbtn{font:600 12px var(--font-head);padding:5px 12px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);color:var(--fg-muted);cursor:pointer;white-space:nowrap}
+.verbar .vbtn:hover:not(:disabled){border-color:var(--brand);color:var(--brand)}
+.verbar .vbtn[aria-pressed=true]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.verbar .vbtn.act{color:var(--brand);border-color:var(--brand)}
+.verbar .vbtn:disabled{opacity:.45;cursor:not-allowed}
+.verbar .vbtn:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.verbar small{font-size:10.5px;letter-spacing:.02em;color:var(--fg-muted);white-space:nowrap}
+.verbar small.ok{color:var(--brand)}.verbar small.ok::before{content:'✓ '}
+.verbar .vtagb{font:600 12px var(--font-head);padding:5px 12px;border:1px solid var(--brand);border-radius:var(--radius);background:var(--brand);color:var(--brand-ink)}
+.vtag{display:inline-block;margin-left:6px;padding:1px 7px;border:1px solid var(--brand);border-radius:999px;font:600 10.5px var(--font-head);color:var(--brand);white-space:nowrap}
+.vtag::before{content:'✓ '}.vtag.alt{border-color:var(--line-strong);color:var(--fg-muted)}.vtag.alt::before{content:''}
+
 body.prod #modebar .proc button{background:transparent;color:#BCD1C6;border-color:#6997AD}
 body.prod #modebar .proc button[aria-pressed=true]{background:#BCD1C6;color:#1E4860;border-color:#BCD1C6}
 body.prod #modebar .proc small{color:#9FB8C4}
@@ -3088,7 +3103,7 @@ function snapPut(S0_){
 function pafLabel(i){const p=PAF.parts[i];return (p.no||'').trim()||('Part '+(i+1))}
 function pafNav(){
   const nav=$('pafnav');
-  nav.innerHTML=`<button role="tab" type="button" data-pg="-1" aria-selected="${PAF.cur===-1}">PAF</button>`+PAF.parts.map((p,i)=>`<button role="tab" type="button" data-pg="${i}" aria-selected="${PAF.cur===i}" title="${(p.desc||'').replace(/"/g,'&quot;')}">${pafLabel(i).replace(/</g,'&lt;')}</button>`).join('');
+  nav.innerHTML=`<button role="tab" type="button" data-pg="-1" aria-selected="${PAF.cur===-1}">PAF</button>`+PAF.parts.map((p,i)=>`<button role="tab" type="button" data-pg="${i}" aria-selected="${PAF.cur===i}" title="${(p.desc||'').replace(/"/g,'&quot;')}">${pafLabel(i).replace(/</g,'&lt;')}</button>`).join('')+verBarHtml();
 }
 function pafTitle(){
   const hd=$('parttitle'),i=PAF.cur; scBar(); if(i<0){hd.hidden=true;return} hd.hidden=false;const p=PAF.parts[i];
@@ -3106,9 +3121,9 @@ function pafGo(j){
   else if(j<0&&PAF.cur>=0)pafCapture();
   PAF.cur=j; pafView();
 }
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#pafnav button');if(b)pafGo(+b.dataset.pg)});
-$('pafnav').addEventListener('keydown',e=>{const bs=[...$('pafnav').querySelectorAll('button')],i=bs.indexOf(document.activeElement);if(i<0)return;
-  let n=i; if(e.key==='ArrowRight')n=(i+1)%bs.length; else if(e.key==='ArrowLeft')n=(i+bs.length-1)%bs.length; else return; pafGo(+bs[n].dataset.pg); $('pafnav').querySelectorAll('button')[n].focus()});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#pafnav button[data-pg]');if(b)pafGo(+b.dataset.pg)});
+$('pafnav').addEventListener('keydown',e=>{const bs=[...$('pafnav').querySelectorAll('button[data-pg]')],i=bs.indexOf(document.activeElement);if(i<0)return;
+  let n=i; if(e.key==='ArrowRight')n=(i+1)%bs.length; else if(e.key==='ArrowLeft')n=(i+bs.length-1)%bs.length; else return; pafGo(+bs[n].dataset.pg); bs[n].focus()});
 
 /* ---- cover ---- */
 const pafOk=p=>(p.no||'').trim()!==''&&(p.desc||'').trim()!=='';
@@ -3327,7 +3342,7 @@ const pstrip=p=>({desc:p.desc||'',grade:p.grade||'',quoted:p.quoted||'',no:p.no|
 const pafIdOf=no=>String(no).trim().replace(/[^A-Za-z0-9_\-.~:@+]+/g,'-').replace(/^\.+$/,'x').slice(0,120);
 const errTxt=e=>{const c=e&&e.code,m={quota_exceeded:'The shared storage is full.',invalid_argument:'The shared storage refused the data (too large, or you have no write access).',resource_exhausted:'Too many requests. Wait a moment and try again.',revoked:'Your access to this tool was withdrawn.',not_granted:'Shared storage is not enabled for this tool.'};return (c&&m[c])||(e&&e.message)||String(e)};
 Object.defineProperty(window,'__PRODMODE',{get:()=>PAF.mode==='prod',configurable:true});
-Object.assign(PAF,{rfq:'',cby:'',gen:null,ev:{},id:'',status:'draft',rev:0,lock:null,frozen:null,mode:'quote',qparts:null,prod:null,po:'',dirty:false,qWrite:true,saving:false,at:''});
+Object.assign(PAF,{rfq:'',cby:'',vn:1,prim:true,rq:false,gen:null,ev:{},id:'',status:'draft',rev:0,lock:null,frozen:null,mode:'quote',qparts:null,prod:null,po:'',dirty:false,qWrite:true,saving:false,at:''});
 
 /* ---- results of the part loaded in the calculator (what the quote / the scenario costs) ---- */
 /* Snapshots are stored in the shared DB and reopened later, so every reference to a row of a data list (price list item, Digger lot) is saved by NAME / LOT NUMBER too, and looked up again on restore: a row index is only valid for the exact list it was taken from. */
@@ -3393,7 +3408,7 @@ function flowMsg(t,ok){const e=$('flow-msg');if(e){e.textContent=t||'';e.classLi
 /* ---- storage: documents pafs/<id> (summary), pafs/<id>/data/quote (frozen quote), pafs/<id>/data/prod (production) ---- */
 function metaNow(rev,at){
   const lab=(PAF.lock||PAF.mode==='prod')&&PAF.qparts?PAF.qparts:PAF.parts, src=(PAF.lock&&PAF.frozen)?PAF.frozen:PAF.parts.map(p=>p.res);
-  return J({no:PAF.no,cust:PAF.cust,desc:PAF.desc,date:PAF.date,rfq:PAF.rfq||'',status:PAF.status,rev,at,by:PLAT.uid||'',cby:PAF.cby||PLAT.uid||'',lock:PAF.lock||null,gen:PAF.gen||null,ev:PAF.ev||{},po:PAF.po||'',opRev:(PAF.prod&&PAF.prod.opRev)||0,n:lab.length,
+  return J({no:PAF.no,cust:PAF.cust,desc:PAF.desc,date:PAF.date,rfq:PAF.rfq||'',status:PAF.status,rev,at,by:PLAT.uid||'',cby:PAF.cby||PLAT.uid||'',grp:pafIdOf(PAF.no),vn:PAF.vn||1,rq:!!PAF.rq,prim:(PAF.prim===undefined?(PAF.vn||1)===1:!!PAF.prim),lock:PAF.lock||null,gen:PAF.gen||null,ev:PAF.ev||{},po:PAF.po||'',opRev:(PAF.prod&&PAF.prod.opRev)||0,n:lab.length,
     parts:lab.map((p,i)=>{const r=src[i]||{};return {no:p.no||'',desc:p.desc||'',price:r.price,qty:r.qq,margin:r.margin}})});
 }
 async function dbSave(){
@@ -3401,7 +3416,7 @@ async function dbSave(){
   if(PLAT.cw===false)throw new Error('You have view-only access: ask the owner for Contributor access.');
   if(!PAF.no.trim())throw new Error('Enter the PAF # first.');
   pafCapture();
-  const id=pafIdOf(PAF.no), mref=db.doc('pafs/'+id), cur=await mref.get(), cd=cur.exists?cur.data():null;
+  const id=verId(), mref=db.doc('pafs/'+id), cur=await mref.get(), cd=cur.exists?cur.data():null;
   if(!PAF.id&&cd)throw new Error('PAF "'+PAF.no+'" already exists in the shared list. Open it from All PAFs.');
   if(PAF.id&&PAF.id!==id)throw new Error('The PAF # cannot be changed after the first save.');
   if(PAF.id&&cd&&cd.rev!==PAF.rev)throw new Error('Someone saved a newer version of this PAF ('+when(cd.at)+'). Reload it from All PAFs. To keep your changes, first use "Save PAF file".');
@@ -3414,7 +3429,7 @@ async function dbSave(){
   PAF.id=id;PAF.rev=rev;PAF.qWrite=false;PAF.dirty=false;PAF.at=at; return rev;
 }
 function pafReset(){
-  Object.assign(PAF,{rfq:'',cby:'',gen:null,ev:{},id:'',no:'',cust:'',desc:'',date:new Date().toLocaleDateString('en-CA'),status:'draft',rev:0,lock:null,frozen:null,mode:'quote',qparts:null,prod:null,po:'',dirty:false,qWrite:true,at:''});
+  Object.assign(PAF,{rfq:'',cby:'',vn:1,prim:true,rq:false,gen:null,ev:{},id:'',no:'',cust:'',desc:'',date:new Date().toLocaleDateString('en-CA'),status:'draft',rev:0,lock:null,frozen:null,mode:'quote',qparts:null,prod:null,po:'',dirty:false,qWrite:true,at:''});
 }
 function pafNew(){
   pafReset(); PAF.cby=PLAT.uid||''; PAF.parts=[{desc:'',grade:'',quoted:'',no:'',snap:jclone(S0)}]; PAF.live=0; snapPut(S0); PAF.cur=-1; mbMsg(''); pafView();
@@ -3422,7 +3437,7 @@ function pafNew(){
 function pafApply(d){
   const m=d.meta||{}, qd=d.quote||{};
   pafReset(); PAF.no=String(m.no||'');PAF.cust=String(m.cust||'');PAF.desc=String(m.desc||'').slice(0,120);PAF.date=String(m.date||PAF.date);PAF.rfq=String(m.rfq||'').slice(0,10);
-  PAF.status=m.status||'draft';PAF.rev=m.rev||0;PAF.lock=m.lock||null;PAF.gen=m.gen||null;PAF.ev=(m.ev&&typeof m.ev==='object'&&!Array.isArray(m.ev))?m.ev:{};PAF.po=m.po||'';PAF.at=m.at||'';PAF.cby=String(m.cby||m.by||'');
+  PAF.status=m.status||'draft';PAF.rev=m.rev||0;PAF.lock=m.lock||null;PAF.gen=m.gen||null;PAF.ev=(m.ev&&typeof m.ev==='object'&&!Array.isArray(m.ev))?m.ev:{};PAF.po=m.po||'';PAF.at=m.at||'';PAF.cby=String(m.cby||m.by||'');PAF.vn=Math.max(1,+m.vn||1);PAF.prim=m.prim;PAF.rq=!!m.rq;
   PAF.qparts=(qd.parts||[]).map(p=>({desc:String(p.desc||''),grade:String(p.grade||'').slice(0,60),quoted:String(p.quoted||'').slice(0,60),no:String(p.no||''),snap:p.snap||null,res:p.res||null}));
   PAF.frozen=qd.frozen||null; PAF.prod=d.prod||null; PAF.qWrite=false;
   if(!PAF.qparts.length)PAF.qparts=[{desc:'',grade:'',quoted:'',no:'',snap:null,res:null}];
@@ -3450,10 +3465,64 @@ function procStatus(){
     if(alloc)p={txt:'Pending production order'};
   }
   return {q,p}}
+/* ---- Versions (V1, V2, ...): each version is its own saved PAF (id <PAF>~V2 ...), grouped by meta.grp; exactly one is the Primary.
+   Only the Primary can go to Production. A new version is a locked copy of the one on screen; "Re-quote" unlocks it and recalculates with today's prices. ---- */
+const verBase=()=>pafIdOf(PAF.no);
+const verId=()=>{const b=verBase();return (PAF.vn||1)>1?b+'~V'+PAF.vn:b};
+function verList(){
+  if(!PLAT.db||!String(PAF.no||'').trim())return [];
+  const b=verBase(), me={id:PAF.id||verId(),vn:PAF.vn||1,prim:(PAF.prim===undefined?(PAF.vn||1)===1:!!PAF.prim),status:PAF.status,lock:!!PAF.lock};
+  const a=(PLAT.list||[]).filter(r=>(r.grp||pafIdOf(r.no||''))===b&&r.id!==me.id).map(r=>({id:r.id,vn:+r.vn||1,prim:r.prim,status:r.status,lock:!!r.lock}));
+  a.push(me); a.sort((x,y)=>x.vn-y.vn);
+  const p=a.find(v=>v.prim===true)||a[0]; a.forEach(v=>{v.isP=v===p}); return a}
+const isPrim=()=>{if(!PLAT.db)return true; const v=verList().find(v=>v.vn===(PAF.vn||1)); return v?v.isP:true};
+function lsGroups(L){
+  const g=new Map(); L.forEach(r=>{const k=r.grp||pafIdOf(r.no||'');if(!g.has(k))g.set(k,[]);g.get(k).push(r)});
+  return [...g.values()].map(a=>{a.sort((x,y)=>(+x.vn||1)-(+y.vn||1));const p=a.find(r=>r.prim===true)||a[0];return Object.assign({},p,{_n:a.length,_ids:a.map(r=>r.id)})})}
+function verBarHtml(){
+  if(!PLAT.db||PAF.cur===-2||!String(PAF.no||'').trim()&&!PAF.id&&(PAF.vn||1)<2)return '';
+  const vs=verList(), cur=PAF.vn||1, q=PAF.mode==='quote';
+  if(!q)return `<div class="verbar" role="group" aria-label="Quote version"><div class="vst"><span class="vtagb">V${cur}</span><small class="ok">Primary</small></div></div>`;
+  const cell=v=>`<div class="vst"><button type="button" class="vbtn" data-vr="go" data-id="${hx(v.id)}" aria-pressed="${v.vn===cur}" title="${v.isP?'Primary version (the one that can go to Production)':'Alternate version'}">V${v.vn}</button><small class="${v.isP?'ok':''}">${v.isP?'Primary':(v.lock?'Alternate':'Draft')}</small></div>`;
+  const me=vs.find(v=>v.vn===cur)||{isP:true};
+  const canNew=!!PAF.lock&&!!PAF.id&&!PAF.dirty, canPrim=!!PAF.lock&&!!PAF.id&&!PAF.dirty&&!me.isP;
+  return `<div class="verbar" role="group" aria-label="Quote versions">${vs.map(cell).join('')}
+    <button type="button" class="vbtn act" data-vr="new" ${canNew?'':'disabled'} title="${canNew?'Create a new version as a copy of V'+cur:(PAF.lock?'Save the PAF first':'Lock the quote first: a new version is a copy of a locked quote')}">+ New version</button>
+    ${me.isP?'':`<button type="button" class="vbtn act" data-vr="prim" ${canPrim?'':'disabled'} title="${canPrim?'Make this the Primary version':'Lock and save this version first'}">Set as Primary</button>`}</div>`}
+async function verGo(id){
+  if(PAF.busy||!id||id===PAF.id)return;
+  if(PAF.dirty&&!(await askUI('This version has unsaved changes. Switch without saving them? (Cancel, then use Save, to keep them.)','Switch without saving')))return;
+  try{PAF.dirty=false;await dbLoad(id);pafView()}catch(e){mbMsg(errTxt(e),true)}}
+async function verNew(){
+  if(PAF.busy||!PLAT.db)return;
+  if(!PAF.lock||PAF.mode!=='quote'){mbMsg('Lock the quote first: a new version is a copy of a locked quote.',true);return}
+  if(!PAF.id||PAF.dirty){mbMsg('Save the PAF first.',true);return}
+  const n=Math.max(...verList().map(v=>v.vn))+1, from=PAF.vn||1;
+  if(!(await askUI('Create V'+n+' as a copy of V'+from+'? It starts unlocked, recalculated with today\'s prices and stock. Generate the PAF and Lock the quote again; once locked it is final. V'+from+' stays unchanged.','Create V'+n)))return;
+  const keys=['id','vn','prim','rq','rev','ev','po','prod','status','qWrite','cby','at','dirty'], was={}; keys.forEach(k=>{was[k]=PAF[k]});
+  ['lock','frozen','gen'].forEach(k=>{was[k]=PAF[k]}); was.parts=PAF.parts;
+  Object.assign(PAF,{id:'',vn:n,prim:false,rq:false,rev:0,ev:{},po:'',prod:null,status:'draft',lock:null,frozen:null,gen:null,qWrite:true,cby:PLAT.uid||PAF.cby||'',at:'',parts:PAF.qparts.map(p=>Object.assign(jclone(p),{res:null}))});
+  try{await dbSave();PAF.cur=-1;PAF.dirty=false;pafView();mbMsg('V'+n+' created from V'+from+' and saved as a Draft, with today\'s prices. Generate the PAF and Lock the quote to finish it.')}
+  catch(e){Object.assign(PAF,was);PAF.parts=was.parts;pafView();mbMsg('Could not create the version: '+errTxt(e),true)}}
+async function verPrim(){
+  if(PAF.busy||!PLAT.db||!PAF.lock||PAF.mode!=='quote'||!PAF.id)return;
+  if(PAF.dirty){mbMsg('Save this version first.',true);return}
+  const vs=verList(), me=PAF.vn||1;
+  if(!(await askUI('Make V'+me+' the Primary version of PAF '+PAF.no+'? Only the Primary can go to Production. The other versions become Alternates.','Set as Primary')))return;
+  PAF.busy=true;
+  try{
+    for(const v of vs){
+      const ref=PLAT.db.doc('pafs/'+v.id), cur=await ref.get(); if(!cur.exists)continue;
+      const d=J(cur.data()), want=v.vn===me; if(d.prim===want)continue;
+      d.prim=want; d.rev=(d.rev||0)+1; d.at=new Date().toISOString(); d.by=PLAT.uid||''; await ref.set(d)}
+    const id=PAF.id; PAF.busy=false; await dbLoad(id); pafView(); mbMsg('V'+me+' is now the Primary version.')
+  }catch(e){mbMsg(errTxt(e),true)}finally{PAF.busy=false}}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#pafnav [data-vr]');if(!b||b.disabled)return;
+  const a=b.dataset.vr; if(a==='go')verGo(b.dataset.id); else if(a==='new')verNew(); else if(a==='prim')verPrim()});
 function modeBar(){
   const mb=$('modebar'); if(!mb)return; const {q:qs,p:ps}=procStatus(); document.body.classList.toggle('prod',PAF.mode==='prod');
-  mb.innerHTML=`<div class="mb-l">${PLAT.db?'<button type="button" class="pbtn ret" data-act="home">← Return to All PAFs</button>':''}<span class="mb-id"><span class="mb-k">PAF #:</span> <span class="num mb-no" id="mb-no">${hx(PAF.no||'—')}</span></span><span class="mb-id"><span class="mb-k">Customer:</span> <span class="mb-cust" id="mb-cust">${hx(PAF.cust||'—')}</span></span><span class="chip st-${hx(PAF.status)}">${hx(ST[PAF.status]||PAF.status)}</span><span class="mb-d" id="mb-dirty">${PAF.dirty?'Unsaved changes':''}</span><span class="mb-d ${PLAT.bad?'bad':''}" id="mb-msg">${hx(PLAT.msg)}</span></div>
-  <div class="mb-r"><span class="mb-d" title="Reload the page if this is not the latest build">build ${BUILD}</span><div class="proc" role="group" aria-label="Mode"><div class="pst"><button type="button" data-mode="quote" aria-pressed="${PAF.mode==='quote'}">Quotation</button><small class="${qs.done?'ok':''}">${qs.txt}</small></div><svg class="parr ${PAF.lock?'done':''}" width="64" height="16" viewBox="0 0 64 16" aria-hidden="true"><defs><linearGradient id="parg" gradientUnits="userSpaceOnUse" x1="9" y1="0" x2="48" y2="0"><stop offset="0" class="s0"/><stop offset="1" class="s1"/></linearGradient></defs><circle cx="4" cy="8" r="3.2" class="pdot"/><path d="M9 8h39" class="pline"/><path d="M46 2.2 58.5 8 46 13.8 49.6 8z" class="phead"/></svg><div class="pst"><button type="button" data-mode="prod" aria-pressed="${PAF.mode==='prod'}" ${PAF.lock?'':'disabled title="Lock the quote first"'}>Production</button><small class="${ps.done?'ok':''}">${ps.txt}</small></div></div>${PLAT.db?'<button type="button" class="pbtn go" data-act="save">Save</button>':'<span class="mb-d">Shared storage unavailable · file mode</span>'}</div>`;
+  mb.innerHTML=`<div class="mb-l">${PLAT.db?'<button type="button" class="pbtn ret" data-act="home">← Return to All PAFs</button>':''}<span class="mb-id"><span class="mb-k">PAF #:</span> <span class="num mb-no" id="mb-no">${hx(PAF.no||'—')}</span>${(()=>{try{const n=verList().length;return n>1||(PAF.vn||1)>1?'<span class="vtag'+(isPrim()?'':' alt')+'">V'+(PAF.vn||1)+(isPrim()?' Primary':' Alternate')+'</span>':''}catch(_){return ''}})()}</span><span class="mb-id"><span class="mb-k">Customer:</span> <span class="mb-cust" id="mb-cust">${hx(PAF.cust||'—')}</span></span><span class="chip st-${hx(PAF.status)}">${hx(ST[PAF.status]||PAF.status)}</span><span class="mb-d" id="mb-dirty">${PAF.dirty?'Unsaved changes':''}</span><span class="mb-d ${PLAT.bad?'bad':''}" id="mb-msg">${hx(PLAT.msg)}</span></div>
+  <div class="mb-r"><span class="mb-d" title="Reload the page if this is not the latest build">build ${BUILD}</span><div class="proc" role="group" aria-label="Mode"><div class="pst"><button type="button" data-mode="quote" aria-pressed="${PAF.mode==='quote'}">Quotation</button><small class="${qs.done?'ok':''}">${qs.txt}</small></div><svg class="parr ${PAF.lock?'done':''}" width="64" height="16" viewBox="0 0 64 16" aria-hidden="true"><defs><linearGradient id="parg" gradientUnits="userSpaceOnUse" x1="9" y1="0" x2="48" y2="0"><stop offset="0" class="s0"/><stop offset="1" class="s1"/></linearGradient></defs><circle cx="4" cy="8" r="3.2" class="pdot"/><path d="M9 8h39" class="pline"/><path d="M46 2.2 58.5 8 46 13.8 49.6 8z" class="phead"/></svg><div class="pst"><button type="button" data-mode="prod" aria-pressed="${PAF.mode==='prod'}" ${PAF.lock&&isPrim()?'':'disabled title="'+(PAF.lock?'Only the Primary version can go to Production':'Lock the quote first')+'"'}>Production</button><small class="${ps.done?'ok':''}">${ps.txt}</small></div></div>${PLAT.db?'<button type="button" class="pbtn go" data-act="save">Save</button>':'<span class="mb-d">Shared storage unavailable · file mode</span>'}</div>`;
 }
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#modebar button');if(!b)return;if(b.dataset.mode)modeSwitch(b.dataset.mode);else if(b.dataset.act==='save')saveShared();else if(b.dataset.act==='home')goHome()});
 
@@ -3467,7 +3536,7 @@ function prodInit(){
   PAF.prod={parts:PAF.qparts.map((p,i)=>{const r=(PAF.frozen||[])[i]||p.res||null;return {act:1,sel:0,sc:[{name:'Quoted (reference)',tag:'',why:'',snap:p.snap||jclone(S0),res:r},{name:'Scenario A',tag:'',why:'',snap:jclone(p.snap||S0),res:jclone(r)}]}}),opRev:0,hist:[]};
 }
 function modeSwitch(m,silent){
-  if(m===PAF.mode||PAF.busy)return; if(m==='prod'&&!PAF.lock)return;
+  if(m===PAF.mode||PAF.busy)return; if(m==='prod'&&(!PAF.lock||!isPrim())){if(PAF.lock)mbMsg('Only the Primary version can go to Production.',true);return}
   pafCapture();
   if(m==='prod'){
     if(!PAF.prod)prodInit();
@@ -3672,24 +3741,24 @@ document.addEventListener('input',e=>{const t=e.target;if(!t.dataset||!t.dataset
 const LS={f:{},s:{c:-1,d:1}};
 const LS_COLS=[['PAF #',''],['Customer',''],['Description',''],['Status',''],['Parts','r'],['Quoted total','r'],['Updated',''],['By','']];
 function listRender(){
-  const el=$('paflist'), L=PLAT.list;
+  const el=$('paflist'), L=lsGroups(PLAT.list||[]);
   el.innerHTML=`<section class="homehead"><div><h2 class="hh">All PAFs</h2><p class="hs">Start a new quotation or open a saved PAF. <span class="mb-d">build ${BUILD}</span></p></div><button type="button" class="pbtn go newbtn" data-ls="new">+ New PAF</button></section>
   <section class="card"><header><h2>Saved PAFs</h2><span class="tag">Shared · ${L.length}</span></header><div class="body lsbody"><div class="lstools"><input id="ls-q" type="search" placeholder="Search PAF #, customer or description…" autocomplete="off"><button type="button" class="pbtn" data-ls="clr" id="ls-clr" hidden>Clear filters</button><span class="msg" id="ls-msg" role="status">${hx(PLAT.err)}</span></div>
   <div class="tablewrap"><table class="ft lst"><thead><tr>${LS_COLS.map((c,i)=>`<th class="${c[1]}" aria-sort="${LS.s.c===i?(LS.s.d>0?'ascending':'descending'):'none'}"><span class="thw"><button type="button" class="srt" data-srt="${i}">${c[0]}<i class="ar">${LS.s.c===i?(LS.s.d>0?'▲':'▼'):'↕'}</i></button><button type="button" class="fbt${LS.f[i]?' on':''}" data-fbt="${i}" aria-label="Filter ${c[0]}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 2h10L7 6.5V10L5 9V6.5z" fill="currentColor"/></svg></button></span></th>`).join('')}<th></th></tr></thead>
-  <tbody>${L.map(r=>{const tot=(r.parts||[]).reduce((s,p)=>s+(Number.isFinite(p.price)&&Number.isFinite(p.qty)?p.price*p.qty:0),0);return `<tr data-q="${hx(((r.no||'')+' '+(r.cust||'')+' '+(r.desc||'')).toLowerCase())}" data-tot="${tot}" data-at="${hx(r.at||'')}"><td class="num"><b>${hx(r.no)}</b></td><td>${hx(r.cust)}</td><td>${hx(r.desc)}</td><td><span class="chip st-${hx(r.status)}">${hx(ST[r.status]||r.status)}</span></td><td class="r num">${r.n||''}</td><td class="r num">${tot?fm(tot):'—'}</td><td>${hx(when(r.at))}</td><td data-uid="${hx(r.by)}">…</td><td class="r"><button type="button" class="pbtn" data-ls="open" data-id="${hx(r.id)}">Open</button> <button type="button" class="pbtn dng" data-ls="del" data-id="${hx(r.id)}" data-no="${hx(r.no)}" aria-label="Delete PAF ${hx(r.no)}">Delete</button></td></tr>`}).join('')||'<tr><td colspan="9" class="lsempty">No PAFs saved yet. Create one with “New PAF”, fill it in and press “Save”.</td></tr>'}</tbody>
+  <tbody>${L.map(r=>{const tot=(r.parts||[]).reduce((s,p)=>s+(Number.isFinite(p.price)&&Number.isFinite(p.qty)?p.price*p.qty:0),0);return `<tr data-q="${hx(((r.no||'')+' '+(r.cust||'')+' '+(r.desc||'')).toLowerCase())}" data-tot="${tot}" data-at="${hx(r.at||'')}"><td class="num"><b>${hx(r.no)}</b>${r._n>1?'<span class="vtag" title="Primary version · '+r._n+' versions">V'+(r.vn||1)+'</span>':''}</td><td>${hx(r.cust)}</td><td>${hx(r.desc)}</td><td><span class="chip st-${hx(r.status)}">${hx(ST[r.status]||r.status)}</span></td><td class="r num">${r.n||''}</td><td class="r num">${tot?fm(tot):'—'}</td><td>${hx(when(r.at))}</td><td data-uid="${hx(r.by)}">…</td><td class="r"><button type="button" class="pbtn" data-ls="open" data-id="${hx(r.id)}">Open</button> <button type="button" class="pbtn dng" data-ls="del" data-id="${hx(r.id)}" data-ids="${hx((r._ids||[r.id]).join(','))}" data-no="${hx(r.no)}" aria-label="Delete PAF ${hx(r.no)}">Delete</button></td></tr>`}).join('')||'<tr><td colspan="9" class="lsempty">No PAFs saved yet. Create one with “New PAF”, fill it in and press “Save”.</td></tr>'}</tbody>
   <tfoot><tr><td colspan="5" class="r"><b id="ls-cnt"></b></td><td class="r num"><b id="ls-tot"></b></td><td colspan="3"></td></tr></tfoot></table></div></div></section>`;
   lsFilter();
   nameFill(el); lsFilter();
 }
 async function pafDelete(id,no,btn){
   if(!PLAT.db||!id)return;
-  const row=(PLAT.list||[]).find(r=>r.id===id)||{};
-  const ok=await askUI('Delete PAF '+(no||id)+(row.cust?' ('+row.cust+')':'')+' permanently? The quote, locked figures, production scenarios and OP history stored in this PAF will be lost for everyone. This cannot be undone.','Delete PAF');
+  const row=(PLAT.list||[]).find(r=>r.id===id)||{}, ids=(btn&&btn.dataset.ids?btn.dataset.ids.split(','):[id]);
+  const ok=await askUI('Delete PAF '+(no||id)+(row.cust?' ('+row.cust+')':'')+(ids.length>1?' and all its '+ids.length+' versions':'')+' permanently? The quote, locked figures, production scenarios and OP history stored in this PAF will be lost for everyone. This cannot be undone.','Delete PAF');
   if(!ok)return;
   try{if(btn)btn.disabled=true;
-    for(const p of ['data/quote','data/prod'])await PLAT.db.doc('pafs/'+id+'/'+p).delete();
-    await PLAT.db.doc('pafs/'+id).delete();
-    if(PAF.id===id){pafReset();PAF.cur=-2;PAF.dirty=false}
+    for(const x of ids){for(const p of ['data/quote','data/prod'])await PLAT.db.doc('pafs/'+x+'/'+p).delete();
+    await PLAT.db.doc('pafs/'+x).delete()}
+    if(ids.includes(PAF.id)){pafReset();PAF.cur=-2;PAF.dirty=false}
     pafView();const m=$('ls-msg');if(m)m.textContent='PAF '+(no||id)+' deleted.'
   }catch(err){if(btn)btn.disabled=false;const m=$('ls-msg');if(m)m.textContent=errTxt(err);else mbMsg(errTxt(err))}}
 function lsFilter(){const root=$('paflist');if(!root)return;const q=($('ls-q')?$('ls-q').value:'').toLowerCase().trim();const tb=root.querySelector('tbody');if(!tb)return;
@@ -3772,7 +3841,7 @@ async function platBoot(){
     PLAT.db=db||null; PLAT.user=user||null;
     if(user){try{PLAT.uid=await user.id()}catch(e){} try{PLAT.cw=user.can?await user.can('data.write'):null}catch(e){}}
     if(!PLAT.db){modeBar();return}
-    PLAT.db.collection('pafs').orderBy('at','desc').limit(300).onSnapshot(s=>{PLAT.list=s.docs.map(d=>({id:d.id,...d.data()}));PLAT.err='';if(PAF.cur===-2)listRender()},e=>{PLAT.err='Could not read the shared list ('+((e&&e.code)||'error')+').';if(PAF.cur===-2)listRender()});
+    PLAT.db.collection('pafs').orderBy('at','desc').limit(300).onSnapshot(s=>{PLAT.list=s.docs.map(d=>({id:d.id,...d.data()}));PLAT.err='';if(PAF.cur===-2)listRender();else{try{pafNav();modeBar()}catch(_){}}},e=>{PLAT.err='Could not read the shared list ('+((e&&e.code)||'error')+').';if(PAF.cur===-2)listRender()});
     if(!PAF.dirty&&!PAF.id&&!PAF.no&&PAF.cur===-1)PAF.cur=-2;
     pafView();
   }catch(e){PLAT.err=errTxt(e);modeBar()}

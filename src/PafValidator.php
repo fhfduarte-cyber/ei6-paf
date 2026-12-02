@@ -78,7 +78,8 @@ final class PafValidator
             Http::error(422, 'Invalid PAF document');
         }
         $meta = $v['meta'];
-        $number = self::str($meta['no'] ?? null, 'PAF #', 1, 40);
+        $vn = max(1, (int) ($meta['vn'] ?? 1));
+        $number = self::str($meta['no'] ?? null, 'PAF #', 1, $vn > 1 ? 34 : 40);
         $customer = self::str($meta['cust'] ?? '', 'Customer', 0, 80);
         $date = (string) ($meta['date'] ?? '');
         $d = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
@@ -104,8 +105,9 @@ final class PafValidator
         self::scan($meta);
         self::scan($quote);
         self::scan($prod);
+        // Versions V2, V3... of a PAF are separate rows; the unique "number" column carries a "~V<n>" suffix, meta.no stays the PAF #.
         return [
-            'number' => $number,
+            'number' => $vn > 1 ? $number . '~V' . $vn : $number,
             'customer' => $customer,
             'created_on' => $date,
             'meta' => $meta,
