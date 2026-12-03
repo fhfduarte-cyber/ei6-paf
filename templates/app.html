@@ -2800,6 +2800,20 @@ function rSource(k){
   return 'Dimensions entered manually';
 }
 
+/* ---- where the material price comes from (PAF form / Production order, section 4): Trading price list (Material cost), or the Nominal / Offall stock lots of the Material Digger ---- */
+function rMatSrc(k,listTxt){
+  const cat={blocks:'BL',rods:'RD',rounds:'RN'}[k], rows=[], man=manSt(cat), manV=parseFloat(man.v);
+  const typ=r=>r[0]===1?'Offall':'Nominal';
+  const lotTxt=(r,n)=>`Lot ${rTxt(r[3])} · ${rTxt(r[4])} · ${typ(r)} stock${n?` · ${n} pc${n>1?'s':''}`:''}${r[7]>0?` · Unit Cost $ ${nf(r[7],2)} /${r[0]===1?'lb':'pc'}`:''}`;
+  const L=mfOn(cat)?DG.mf[cat]:null, a=lotApplied(cat), fromLot=!!(a&&DG.lot[cat]);
+  if(man.on&&isFinite(manV)){rows.push(['Price source','Manual piece cost · $ '+nf(manV,2)+' /pc'+(man.note?' · '+rTxt(man.note):'')])}
+  else if(L){const t=[...new Set(L.map(x=>typ(DIGGER_DATA[x.i])))].join(' + ');
+    rows.push(['Price source','Material Digger · '+t+' stock · combined Feedstock of '+L.length+' lot'+(L.length>1?'s':'')+(mfAvg(cat)!=null?' · average piece cost $ '+nf(mfAvg(cat),2)+' /pc':'')]);
+    L.forEach((x,j)=>rows.push(['Lot '+(j+1),lotTxt(DIGGER_DATA[x.i],x.n)]))}
+  else if(fromLot){rows.push(['Price source','Material Digger · '+typ(a)+' stock · Unit Cost of the lot']);rows.push(['Lot',lotTxt(a)])}
+  else{rows.push(['Price source','Trading price list (Material cost)']);if(listTxt)rows.push(['Material · grade and size',listTxt])}
+  return rows;
+}
 function pafBtn(k,mk){return ''; /* the PAF form is generated from the cover */ `<button type="button" class="rpt-btn" data-rpt="${k}" data-mk="${mk}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 1.5h6.5L13 5v9.5H3z M9.5 1.5V5H13 M5.5 8.5h5 M5.5 11h5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>PAF form</button>`}
 /* ---- PAF form (Excel): one workbook per demanded part. Facts for the archive are locked; the white cells on the blue panel are free to simulate. ---- */
 function rInfo(k){
@@ -2879,7 +2893,10 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
   const width=(c1,c2)=>{let w=0;for(let c=c1;c<=c2;c++)w+=CW[c];return w};
   const lines=(t,w)=>Math.max(1,Math.ceil(String(t).length*1.12/Math.max(6,w)));
   const blueRow=(r,h)=>{for(let c=X0;c<=X1;c++)ws.getCell(r,c).fill=fill(XC.brand); if(h)ws.getRow(r).height=h};
-  const band=(t,sub)=>{y+=1;put(y,X0,X1,t.toUpperCase()+(sub?'   ·   '+sub:''),{fill:XC.brand,color:XC.ink,b:true,sz:11,wrap:false,ind:1});ws.getRow(y).height=22;y++};
+  /* sections 2, 3 and 4 can be collapsed with the Excel outline (+/-) buttons; the blue header row of each stays visible */
+  ws.properties.outlineLevelRow=1;   /* do not set outlineProperties: ExcelJS then writes <outlinePr> after <pageSetUpPr>, which breaks the schema order and makes Excel report a corrupted file */
+  let gFrom=0; const gClose=()=>{if(gFrom&&y-1>=gFrom)for(let r=gFrom;r<=y-1;r++){const rw=ws.getRow(r); if(!rw.height)rw.height=15; rw.outlineLevel=1; Object.defineProperty(rw,'collapsed',{get:()=>false})} gFrom=0};
+  const band=(t,sub)=>{gClose();y+=1;put(y,X0,X1,t.toUpperCase()+(sub?'   ·   '+sub:''),{fill:XC.brand,color:XC.ink,b:true,sz:11,wrap:false,ind:1});ws.getRow(y).height=22;y++;if(/^[234] /.test(t))gFrom=y};
   const para=(t,st={})=>{if(!t)return;put(y,X0,X1,t,{color:XC.mut,sz:9,...st});ws.getRow(y).height=Math.max(15,lines(t,width(X0,X1))*12.5+3);y++};
   const money='"$" #,##0.00';
   /* generic grid: spans = number of columns per logical column starting at B */
@@ -2901,7 +2918,7 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
   put(1,7,X1,`PAF # ${paf}`,{color:XC.ink,b:true,sz:12,h:'right',wrap:false});
   put(2,X0,6,`${meta.partNo||'-'}${meta.desc?'  —  '+meta.desc:''}${meta.grade?'  ·  Requested grade '+meta.grade:''}${meta.quoted?'  ·  Quoted grade '+meta.quoted:''}`,{color:XC.ink,b:true,sz:13,wrap:false});
   put(2,7,X1,meta.cust?`Customer: ${meta.cust}`:'',{color:'FFCDDCF0',sz:10,h:'right',wrap:false});ws.getRow(2).height=24;
-  put(3,X0,X1,`Raw material calculator  ·  ${tabName}${partName?'  ·  '+partName:''}  ·  Created ${dUS(meta.date)}  ·  Units: ${UNIT.us?'US (in, lb)':'Metric (mm, kg)'}  ·  White cells in the blue panel can be changed to simulate the quote; everything else is locked.`,{color:'FFCDDCF0',sz:8.5,wrap:false});
+  put(3,X0,X1,`Raw material calculator  ·  ${tabName}${partName?'  ·  '+partName:''}  ·  Created ${dUS(meta.date)}  ·  Units: ${UNIT.us?'US (in, lb)':'Metric (mm, kg)'}  ·  White cells in the blue panel are meant to simulate the quote; the sheet is not protected.`,{color:'FFCDDCF0',sz:8.5,wrap:false});
   y=4;
 
   /* 1 */
@@ -2925,9 +2942,13 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
   put(y,X0,4,'CUT SECTIONS (first 3, numbered in cutting order)',{color:XC.brand,b:true,sz:9,wrap:false});
   put(y,5,X1,'PIECE ARRANGEMENT IN THE FEEDSTOCK',{color:XC.brand,b:true,sz:9,wrap:false});y++;
   const iw=452, ih=Math.round(iw*imgs.FH/imgs.FW), id1=wb.addImage({base64:imgs.fCut.split(',')[1],extension:'png'}), id2=wb.addImage({base64:imgs.fArr.split(',')[1],extension:'png'});
-  ws.addImage(id1,{tl:{col:X0-1+.03,row:y-1+.03},ext:{width:iw,height:ih},editAs:'oneCell'});
-  ws.addImage(id2,{tl:{col:4+.03,row:y-1+.03},ext:{width:iw,height:ih},editAs:'oneCell'});
-  const nrows=Math.ceil((ih+10)/26.67); for(let i=0;i<nrows;i++){ws.getRow(y+i).height=20} y+=nrows;
+  const nrows=Math.ceil((ih+10)/26.67); for(let i=0;i<nrows;i++){ws.getRow(y+i).height=20}
+  /* two-cell anchors: the pictures hide together with their rows when the section is collapsed */
+  const endCol=(c0,px)=>{let c=Math.floor(c0),fr=c0-c,rem=px;for(let g=0;g<30;g++){const w=Math.round((ws.getColumn(c+1).width||8.43)*7+5),av=(1-fr)*w;if(rem<=av)return c+fr+rem/w;rem-=av;c++;fr=0}return c};
+  const endRow=(r0,px)=>r0+px/(20*4/3);
+  ws.addImage(id1,{tl:{col:X0-1+.03,row:y-1+.03},br:{col:endCol(X0-1+.03,iw),row:endRow(y-1+.03,ih)},editAs:'twoCell'});
+  ws.addImage(id2,{tl:{col:4+.03,row:y-1+.03},br:{col:endCol(4+.03,iw),row:endRow(y-1+.03,ih)},editAs:'twoCell'});
+  y+=nrows;
   para(imgs.cap,{color:XC.fg});
   imgs.cuts.forEach(c=>{put(y,X0,X0,`Cut ${c.n}`,{color:XC.brand,b:true});put(y,3,X1,rClean(c.txt),{color:XC.mut,sz:9});ws.getRow(y).height=Math.max(16,lines(c.txt,width(3,9))*12.5+3);y++});
   para(k==='blocks'?'Left: blue = Feedstock, filled boxes = Offalls, dashed boxes = V\'\' (pieces + allowance). Right: only the V\'\' arrangement in red (orange for the second V\'\'), split piece by piece.':'Left: blue = Feedstock, red dashed = demanded pieces (with allowance), filled = Offalls, orange dashed = excess OD stock. Right: only the demanded pieces in red, split piece by piece.',{sz:8.5});
@@ -2945,7 +2966,7 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
 
   /* 4 */
   band('4  Material cost', partName);
-  if(costSel)grid([],[[lt('Material · grade and size'),{t:rClean(costSel.options[costSel.selectedIndex].text),span:7,col:XC.brand}]],[1,1,1,1,1,1,1,1]);
+  {const ms=rMatSrc(k,costSel?rClean(costSel.options[costSel.selectedIndex].text):'');if(ms.length)grid([],ms.map(a=>[lt(a[0]),{t:a[1],span:7,col:XC.brand}]),[1,1,1,1,1,1,1,1])}
   {const om=omSt(k), oi=mk==='b1'?1:0;
    if(om.on){const f=om.f[oi],ds=d=>d||'-';grid([],[[lt('Material'),{t:'Outsourced · machined part',span:7,col:XC.brand}]],[1,1,1,1,1,1,1,1]);
      grid([[{t:'Vendor',span:2,col:XC.brand},{t:'Quote #',span:1,col:XC.brand},{t:'Price / pc',span:1,col:XC.brand},{t:'Lead time (days)',span:1,col:XC.brand},{t:'Notes',span:2,col:XC.brand},{t:'Used',span:1,col:XC.brand}]],f.r.filter(r=>r.v||r.n||r.p!==''||r.d||r.o).map(r=>[{t:r.v||'-',span:2},{t:r.n||'-',span:1},rt(r.p!==''?'$ '+nf(parseFloat(r.p)||0,2):'-',1),rt(r.d!==''&&r.d!=null&&/^\d/.test(r.d)?String(r.d):'-',1),{t:r.o||'',span:2},{t:r===f.r[Math.min(f.s,f.r.length-1)]?'✓':'',span:1}]),[1,1,1,1,1,1,1,1])}}
@@ -3049,7 +3070,7 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
   para('Price per piece = Quoted Price + packaging per piece (the packaging total divided by the Quoted Quantity). Final margin = 1 − (material piece cost + machining at the Quoted Quantity + packaging, per piece) ÷ price per piece. Price basis: EXW Parma-OH.',{sz:8});
   para('All values come from the calculator at the time of generation; weights and prices follow the display units above (the calculation itself is metric).',{sz:8});
 
-  await ws.protect('',{selectLockedCells:true,selectUnlockedCells:true,formatCells:false,formatColumns:false,formatRows:false,insertRows:false,deleteRows:false,sort:false,autoFilter:false});
+  /* no sheet protection: sections 2, 3 and 4 must be groupable / collapsible (Excel blocks the outline buttons on a protected sheet) */
   ws.pageSetup.printArea=`A1:J${y}`;
   return {sheet:sheetName,price:`G${priceRow}`,margin:`G${priceRow+1}`,qq:`D${rq}`,qp:`D${rp}`,tab:tabName,part:partName};
 }
