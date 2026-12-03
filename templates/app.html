@@ -644,7 +644,7 @@ body.prod #modebar .mb-r>[data-act=save]::before{border-left-color:#6997AD}
 <dialog id="machDlg" aria-labelledby="machTtl">
   <form method="dialog" class="dd-head"><h2 id="machTtl">Machines</h2><button class="dd-x" value="x" aria-label="Close">×</button></form>
   <div class="dd-scroll" id="machBody"></div>
-  <p class="dd-foot">The recommendation is the smallest machine (by capacity) that can work the demanded part, with its material allowance. Lathes: the part is turned along its length; for a rectangular part the swing needed is the diagonal of the other two dimensions. Mills: the part can be placed in any orientation.</p>
+  <p class="dd-foot">Round parts (with a diameter) are recommended a lathe; blocks (square, rectangular, parallelepiped) are recommended a mill. The recommendation is the smallest machine (by capacity) that can work the demanded part, with its material allowance. Lathes: the part is turned along its length. Mills: the part can be placed in any orientation.</p>
 </dialog>
 <script type="application/json" id="ei6-data">{{DATA_JSON}}</script>
 <script type="application/json" id="ei6-user">{{USER_JSON}}</script>
@@ -3162,7 +3162,7 @@ function pafGo(j){
   if(PAF.busy)return;
   if(j>=0&&j!==PAF.live){pafCapture();PAF.live=j;snapPut(PAF.parts[j].snap||S0)}
   else if(j<0&&PAF.cur>=0)pafCapture();
-  PAF.cur=j; pafView();
+  PAF.cur=j; pafView(); autoSave();
 }
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#pafnav button[data-pg]');if(b)pafGo(+b.dataset.pg)});
 $('pafnav').addEventListener('keydown',e=>{const bs=[...$('pafnav').querySelectorAll('button[data-pg]')],i=bs.indexOf(document.activeElement);if(i<0)return;
@@ -3430,7 +3430,7 @@ function pafCapture(){
 }
 function applyRO(){const ro=roNow();document.body.classList.toggle('ro',ro);document.querySelectorAll('#calc .side,#calc .cost').forEach(e=>{if(ro)e.setAttribute('inert','');else e.removeAttribute('inert')})}
 let roT=0;new MutationObserver(()=>{if(!document.body.classList.contains('ro')||roT)return;roT=requestAnimationFrame(()=>{roT=0;applyRO()})}).observe($('calc'),{childList:true,subtree:true});
-function markDirty(){PAF.dirty=true;const e=$('mb-dirty');if(e)e.textContent='Unsaved changes'}
+function markDirty(){PAF.dirty=true;PAF.dn=(PAF.dn||0)+1;const e=$('mb-dirty');if(e)e.textContent='Unsaved changes'}
 function mbIds(){const a=$('mb-no'),b=$('mb-cust'),x=$('paf-no'),y=$('paf-cust');if(a&&x)a.textContent=x.value.trim()||'—';if(b&&y)b.textContent=y.value.trim()||'—'}
 document.addEventListener('input',e=>{if(e.target&&(e.target.id==='paf-no'||e.target.id==='paf-cust'))mbIds()},true);
 function genStale(){if(PAF.gen&&!PAF.gen.stale&&!PAF.lock&&PAF.mode==='quote'){PAF.gen.stale=true;flowRender()}}
@@ -3458,7 +3458,7 @@ async function dbSave(){
   const db=PLAT.db; if(!db)throw new Error('Shared storage is not available in this view. Use "Save PAF file" instead.');
   if(PLAT.cw===false)throw new Error('You have view-only access: ask the owner for Contributor access.');
   if(!PAF.no.trim())throw new Error('Enter the PAF # first.');
-  pafCapture();
+  pafCapture(); const dn0=PAF.dn||0;
   const id=verId(), mref=db.doc('pafs/'+id), cur=await mref.get(), cd=cur.exists?cur.data():null;
   if(!PAF.id&&cd)throw new Error('PAF "'+PAF.no+'" already exists in the shared list. Open it from All PAFs.');
   if(PAF.id&&PAF.id!==id)throw new Error('The PAF # cannot be changed after the first save.');
@@ -3469,8 +3469,13 @@ async function dbSave(){
   if(qdoc){big(qdoc,'quote');await db.doc('pafs/'+id+'/data/quote').set(J(qdoc))}
   if(PAF.prod){big(PAF.prod,'production data');await db.doc('pafs/'+id+'/data/prod').set(J(PAF.prod))}
   await mref.set(metaNow(rev,at));
-  PAF.id=id;PAF.rev=rev;PAF.qWrite=false;PAF.dirty=false;PAF.at=at; return rev;
+  PAF.id=id;PAF.rev=rev;PAF.qWrite=false;PAF.dirty=((PAF.dn||0)!==dn0);PAF.at=at; return rev;
 }
+/* Automatic save: switching part / tab / scenario keeps everything and silently stores a PAF that already exists in the shared list. */
+let _asq=Promise.resolve();
+function autoSave(){ if(!PAF.dirty||!PAF.id||!PLAT.db||PLAT.cw===false||!PAF.no.trim())return _asq;
+  _asq=_asq.then(async()=>{ if(!PAF.dirty)return; try{await dbSave();const e=$('mb-dirty');if(e)e.textContent=PAF.dirty?'Unsaved changes':''}catch(e){mbMsg('Auto-save failed: '+errTxt(e),true)} });
+  return _asq }
 function pafReset(){
   Object.assign(PAF,{rfq:'',cby:'',vn:1,prim:true,rq:false,gen:null,ev:{},id:'',no:'',cust:'',desc:'',date:new Date().toLocaleDateString('en-CA'),status:'draft',rev:0,lock:null,frozen:null,mode:'quote',qparts:null,prod:null,po:'',dirty:false,qWrite:true,at:''});
 }
@@ -3678,19 +3683,19 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&CHKOPEN){CHKOPEN=fa
   }catch(e){return null}};
   const f1=x=>(Math.round(x*10)/10).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
   const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const table=(title,groups,cap,fit,p,capTxt,hdr)=>{
-    const all=flat(groups), ok=p?all.filter(m=>fit(m,p)).sort((a,b)=>cap(a)-cap(b)):[], rec=ok[0];
+  const table=(title,groups,cap,fit,p0,capTxt,hdr,use)=>{
+    const p=use?p0:null, all=flat(groups), ok=p?all.filter(m=>fit(m,p)).sort((a,b)=>cap(a)-cap(b)):[], rec=ok[0];
     let h=`<table class="mc-tbl"><caption>${title}</caption><thead><tr><th>Machine</th><th>${hdr}</th><th>Can work the part</th></tr></thead><tbody>`, last='';
     all.forEach(m=>{ if(m.c!==last){h+=`<tr class="grp"><td colspan="3">${esc(m.c)}</td></tr>`;last=m.c}
       const f=p?fit(m,p):null; h+=`<tr class="${m===rec?'rec':f===false?'no':''}"><td class="g">${esc(m.n)}</td><td>${capTxt(m)}${esc(m.ap)}</td><td>${m===rec?'<span class="mc-tag">Recommended</span>':f===null?'–':f?'Yes':'No – too small'}</td></tr>`});
     return {h:h+'</tbody></table>',rec};
   };
   const open=k=>{
-    const p=piece(k), t=document.querySelector(`.mch[data-k="${k}"] h3`), L=table('Lathes',LATHES,capL,fitL,p,m=>`${m.d[0]}" OD × ${m.d[1]}" length`,'Capacity'), M=table('Mills',MILLS,capM,fitM,p,m=>`${m.d[0]} × ${m.d[1]} × ${m.d[2]} in (L × W × H)`,'Capacity (L × W × H)');
+    const p=piece(k), t=document.querySelector(`.mch[data-k="${k}"] h3`), L=table('Lathes',LATHES,capL,fitL,p,m=>`${m.d[0]}" OD × ${m.d[1]}" length`,'Capacity',!!p&&p.kind==='round'), M=table('Mills',MILLS,capM,fitM,p,m=>`${m.d[0]} × ${m.d[1]} × ${m.d[2]} in (L × W × H)`,'Capacity (L × W × H)',!!p&&p.kind==='block');
     const pd=p?(p.kind==='round'?`OD <b>${f1(p.od)}</b> × length <b>${f1(p.len)}</b> in`:`<b>${f1(p.d[0])}</b> × <b>${f1(p.d[1])}</b> × <b>${f1(p.d[2])}</b> in (W × H × L)`):'';
     const nm=r=>r?`<b>${esc(r.n)}</b>${esc(r.ap)}`:'<b class="no">No machine in the list</b>';
     $('machBody').innerHTML=(p?`<p class="mc-part">Demanded part with material allowance: ${pd}</p>`:`<p class="mc-part">Fill in the dimensions of the demanded part to get a recommendation.</p>`)
-      +(p?`<div class="mc-sum"><div><small>Recommended lathe</small>${nm(L.rec)}</div><div><small>Recommended mill</small>${nm(M.rec)}</div></div>`:'')+L.h+M.h;
+      +(p?`<div class="mc-sum"><div><small>${p.kind==='round'?'Recommended lathe':'Recommended mill'}</small>${nm(p.kind==='round'?L.rec:M.rec)}</div></div>`:'')+L.h+M.h;
     if(!dlg.open)dlg.showModal();
   };
   document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.machbtn');if(b){e.preventDefault();open(b.dataset.mach)}});
@@ -3801,7 +3806,7 @@ document.addEventListener('click',e=>{
   const f=card.previousElementSibling; const rev=f&&f.querySelector('.mfrev'); if(rev){rev.classList.add('mfpulse');setTimeout(()=>rev.classList.remove('mfpulse'),2500);try{rev.scrollIntoView({block:'nearest',behavior:'smooth'})}catch(err){}}
 },true);
 ['drop','click','dblclick'].forEach(t=>document.addEventListener(t,e=>{const el=e.target.closest&&e.target.closest('#calc .dg,#calc .matcard,#calc .fs-drop');if(!el||roNow())return;scSoon();if(t!=='click'||e.target.closest('button,li,.matcard')){markDirty();genStale()}},true));
-function scGo(i,k){const q=PAF.prod.parts[i]; if(k===q.act)return; pafCapture(); q.act=k; PAF.parts[i].snap=q.sc[k].snap; snapPut(q.sc[k].snap||S0); markDirty(); pafView()}
+function scGo(i,k){const q=PAF.prod.parts[i]; if(k===q.act)return; pafCapture(); q.act=k; PAF.parts[i].snap=q.sc[k].snap; snapPut(q.sc[k].snap||S0); markDirty(); pafView(); autoSave()}
 function scNew(i){
   const q=PAF.prod.parts[i]; pafCapture(); const base=q.sc[q.act], L='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   q.sc.push({name:'Scenario '+(L[q.sc.length-1]||q.sc.length),tag:'',why:'',snap:jclone(PAF.parts[i].snap||base.snap||S0),res:jclone(base.res||null)});
