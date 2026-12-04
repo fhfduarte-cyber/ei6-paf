@@ -141,21 +141,26 @@
     for (let r = 2; r <= ws.rowCount; r++) {
       if (norm(val(ws.getCell(r, head['warehouse']))).toUpperCase() !== 'AGM12300') continue;
       const desc = norm(val(ws.getCell(r, head['description'])));
-      if (!/nominal|offall/i.test(desc)) continue;
+      if (!/nominal|offall|scrap/i.test(desc)) continue;   // SCRAP is listed together with Offall
       const qty = num(val(ws.getCell(r, head['qty on hand'])));
       if (!(qty > 0)) continue;
       const lot = norm(val(ws.getCell(r, head['lot #'])));
-      const m = /(?:^|[\s-])(BL|RD|RN|CL)\s*-?\s*(?=\d)(.*)$/.exec(lot.replace(/[\u2013\u2014]/g, '-'));
+      const m = /(?:^|[\s-])(BL|RD|RN|CL|EL)\s*-?\s*(?=[\d(])(.*)$/.exec(lot.replace(/[\u2013\u2014]/g, '-'));
       if (!m) continue;
       const cat = m[1], rest = m[2]; let d = null, mm;
       if (cat === 'BL') { mm = reBL.exec(rest); d = mm && mm.slice(1).map(frac); }
       else if (cat === 'CL') { mm = reCL.exec(rest); d = mm && mm.slice(1).map(frac); if (d && d[0] > d[2]) d = [d[2], d[3], d[0], d[1]]; }
+      else if (cat === 'EL') {   /* Electrodes: OD x length. When the lot also has a size in parentheses ("Usable" or not), that one is the size used */
+        mm = new RegExp('\\([^)]*?' + N + X + N, 'i').exec(rest) || re2.exec(rest) || new RegExp('^' + N + '\\s*-\\s*' + N + '(?=\\s*-\\s*EL\\b)', 'i').exec(rest);   // "EL-12-36-EL-254" = 12 x 36
+        d = mm && mm.slice(1).map(frac); }
       else { mm = re2.exec(rest); if (mm && /^\s*x\s*\d/i.test(rest.slice(mm[0].length))) mm = null; d = mm && mm.slice(1).map(frac); }
       if (!d || d.some(x => !isFinite(x))) continue;
       const cost = num(val(ws.getCell(r, head['unit cost']))); if (cost == null) continue;
       const ag = head['aging period'] ? norm(val(ws.getCell(r, head['aging period']))).toLowerCase() : '';   // 1 Under 1 Year, 2 Over 1 Year, 3 Over 2 Years, 4 Over 3 Years, 0 unknown
       const age = /under\s*1/.test(ag) ? 1 : /over\s*3/.test(ag) ? 4 : /over\s*2/.test(ag) ? 3 : /over\s*1/.test(ag) ? 2 : 0;
-      rows.push([/offall/i.test(desc) ? 1 : 0, cat, d, lot, desc.replace(/\s*(NOMINAL STOCK|OFFALL)\s*$/i, '').trim(), qty, norm(val(ws.getCell(r, head['location']))), cost, age]);
+      /* Electrodes: every line is ONE piece (Qty On Hand is its weight in lb, Unit Cost is $/lb): the piece cost is Qty x Unit Cost */
+      const isEL = cat === 'EL';
+      rows.push([/offall|scrap/i.test(desc) ? 1 : 0, cat, d, lot, desc.replace(/\s*(NOMINAL STOCK|OFFALL|SCRAP)\s*$/i, '').trim(), isEL ? 1 : qty, norm(val(ws.getCell(r, head['location']))), isEL ? Math.round(qty * cost * 100) / 100 : cost, age]);
     }
     if (!rows.length) throw new Error('No usable stock rows found in the Parma "Data" sheet');
     return { source: srcName || 'Parma M Aged Report', rows };

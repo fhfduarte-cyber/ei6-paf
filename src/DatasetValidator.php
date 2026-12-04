@@ -152,8 +152,8 @@ final class DatasetValidator
             if ($r[0] !== 0 && $r[0] !== 1) {
                 self::bad($k, 'row kind must be 0 or 1');
             }
-            if (!in_array($r[1], ['BL', 'RD', 'RN', 'CL'], true)) {
-                self::bad($k, 'row category must be BL, RD, RN or CL');
+            if (!in_array($r[1], ['BL', 'RD', 'RN', 'CL', 'EL'], true)) {
+                self::bad($k, 'row category must be BL, RD, RN, CL or EL');
             }
             $d = self::lst($r[2], $k, 'row dimensions', 2, 4);
             foreach ($d as $x) {

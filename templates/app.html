@@ -838,7 +838,7 @@ const stockMsg=m=>noStock(m)?`<div class="sample" role="alert">Not in stock: "${
 /* Machining steps offered in the Machine cost drop list (Parma work centres, without the "Parma-" prefix). A step saved earlier under another name stays selectable. */
 const MACH_STEPS=['FRIGGI','SAW','WELLS','MANUAL','HAWKER','SM LATHE','MED LATHE','LG LATHE','CORING','SM MILL','LG MILL','HR MILL','SANDER','AUTOCLAVE','BAKING','GLUE & BAKING'];
 const COMBINED_ON=false;   // Combined order (Blocks, Part II): code kept, switched off. Set true and remove `hidden` from the #d2on label to bring it back.
-const LEAD_TIMES={asof:'11/4/27',rows:[['Small mill','10-12 weeks'],['Large mill','12-14 weeks'],['Small lathe','12-14 weeks'],['Med lathe','10-12 weeks'],['Large lathe','8-10 weeks'],['Saw','3-5 weeks']]};   // Parma machining lead times (as supplied)
+const LEAD_TIMES={asof:'12/4/26',rows:[['Small mill','4-6 weeks'],['Large mill','10-12 weeks'],['Small lathe','9-11 weeks'],['Med lathe','6-8 weeks'],['Large lathe','6-8 weeks'],['Saw','3-5 weeks']]};   // Parma machining lead times (as supplied)
 const PACK_PAD=25.4, CRATE_ADJ=100;   // packaging: mm added to every dimension of the piece (1" of foam) / to every dimension of the crate (listed sizes + 100 mm)
 const PACKS_DATA=[
  {n:'PL1',t:'Basic protection',lim:50,hand:'Loaded by hand · box truck · direct delivery, no LTL',prof:'Durable product, low damage risk, local or short-distance transport.',
@@ -875,7 +875,7 @@ const UNIT={us:false}, KG_LB=0.45359237, DENS_F=27679.9047, UK={};
    Typed values in the three calculators (sizes, prices, quantities) are held back; the calculators receive the usual input event once the value is committed. */
 var CALC_MODE='commit'; const CALC_DELAY=450;
 (function(){
-  const gated=t=>!!(t&&t.matches&&t.matches('input[type=number],input[type=text]')&&t.closest('#tab-blocks,#tab-rods,#tab-rounds'));
+  const gated=t=>!!(t&&t.matches&&t.matches('input[type=number],input[type=text]')&&t.closest('#tab-blocks,#tab-rods,#tab-rounds')&&!t.closest('.ltr'));   // the Lead time box recalculates nothing: no waiting for Enter
   const dirty=new Set(); let hint=null;
   const showHint=()=>{ [...dirty].forEach(el=>{if(!el.isConnected)dirty.delete(el)});
     if(!hint){hint=document.createElement('div');hint.className='calc-hint';hint.setAttribute('role','status');hint.textContent='Press Enter or leave the field to calculate';document.body.appendChild(hint)}
@@ -915,7 +915,7 @@ function dgFit(cat,spec,r){
     const s=[...d].sort((a,b)=>a-b);
     return spec.ss.every(q=>s.every((x,i)=>x>=q[i]-DG_TOL))?s[0]*s[1]*s[2]:null;
   }
-  if(c===cat) return (d[0]>=spec.od-DG_TOL&&d[1]>=spec.L-DG_TOL)?Math.PI/4*d[0]*d[0]*d[1]:null;
+  if(c===cat||(cat==='RD'&&c==='EL')) return (d[0]>=spec.od-DG_TOL&&d[1]>=spec.L-DG_TOL)?Math.PI/4*d[0]*d[0]*d[1]:null;
   if(c==='CL'&&r[4].toUpperCase().startsWith(cat)){
     const d1=d[0],l1=d[1],D2=d[2],l2=d[3];
     const inLarge=spec.od<=D2+DG_TOL&&spec.L<=l2+DG_TOL, fromSmall=spec.od<=d1+DG_TOL&&spec.L<=l1+l2+DG_TOL;
@@ -938,7 +938,7 @@ function dgOk(cat,r){
       const isR=cat==='RD', o=isR?rRead:qRead;
       const ov=r[1]==='CL'?{collar:true,d1:mm(d[0]),l1:mm(d[1]),D2:mm(d[2]),l2:mm(d[3])}:{collar:false,D:mm(d[0]),L:mm(d[1])};
       const f=()=>Object.assign(o(),ov); if(isR)rRead=f; else qRead=f;
-      try{res=isR?rSolve():qSolve()}finally{if(isR)rRead=o;else qRead=o}
+      const pel=ELDEV; ELDEV=r[1]==='EL'; try{res=isR?rSolve():qSolve()}finally{ELDEV=pel; if(isR)rRead=o;else qRead=o}
     }
   }catch(e){return 1}finally{MIXON=saveMix}
   return res.error?0:(res.agg?res.agg.N:1);   // number of Feedstock pieces of this lot the whole order needs (0: not even 1 piece works)
@@ -947,7 +947,7 @@ function dgOk(cat,r){
 function lotPerKg(cat,r){
   const d=r[2], d2=n=>'$ '+nf(Math.abs(n),2);
   if(!(r[7]>0))return null;
-  if(r[0]===1)return {perKg:r[7]*LB2KG,how:`${d2(r[7])}/lb`};
+  if(r[0]===1&&r[1]!=='EL')return {perKg:r[7]*LB2KG,how:`${d2(r[7])}/lb`};
   const vol=r[1]==='BL'?d[0]*d[1]*d[2]:r[1]==='CL'?Math.PI/4*(d[0]*d[0]*d[1]+d[2]*d[2]*d[3]):Math.PI/4*d[0]*d[0]*d[1];
   let rho; try{rho=cat==='BL'?readIn().D:(cat==='RD'?rRead():qRead()).rho}catch(e){rho=NaN}
   if(!(rho>0))return null;
@@ -986,7 +986,7 @@ function dgSim(cat,r,q){
       const isR=cat==='RD', o=isR?rRead:qRead;
       const ov=Object.assign(r[1]==='CL'?{collar:true,d1:mm(d[0]),l1:mm(d[1]),D2:mm(d[2]),l2:mm(d[3])}:{collar:false,D:mm(d[0]),L:mm(d[1])},qo);
       const f=()=>Object.assign(o(),ov); if(isR)rRead=f; else qRead=f;
-      try{res=isR?rSolve():qSolve()}finally{if(isR)rRead=o;else qRead=o}
+      const pel=ELDEV; ELDEV=r[1]==='EL'; try{res=isR?rSolve():qSolve()}finally{ELDEV=pel; if(isR)rRead=o;else qRead=o}
     }
   }catch(e){return null}finally{MIXON=saveMix;NOMF=pn}
   return dgCalc(cat,res);
@@ -1040,7 +1040,7 @@ function solveMulti(cat,I0,L){
       const r0=DIGGER_DATA[x.i], d=r0[2];
       const ov=Object.assign(isB?{N:d.map(mm)}:(r0[1]==='CL'?{collar:true,d1:mm(d[0]),l1:mm(d[1]),D2:mm(d[2]),l2:mm(d[3])}:{collar:false,D:mm(d[0]),L:mm(d[1])}),{Q:x.n});
       const f=()=>Object.assign(rd(),ov); if(isB)readIn=f; else if(isR)rRead=f; else qRead=f;
-      let res; try{res=solver()}finally{if(isB)readIn=rd; else if(isR)rRead=rd; else qRead=rd}
+      let res; const pel=ELDEV; ELDEV=r0[1]==='EL'; try{res=solver()}finally{ELDEV=pel; if(isB)readIn=rd; else if(isR)rRead=rd; else qRead=rd}
       if(res.error)return {error:`Lot <b>${r0[3]}</b> cannot make its ${x.n} pcs: ${res.error}`};
       const sm=dgCalc(cat,res), pk=lotPerKg(cat,r0), cost=sm&&pk?sm.calcKg*pk.perKg:NaN;
       if(!isFinite(cost))allPriced=false; else tot+=cost;
@@ -1162,7 +1162,7 @@ function dgUpdate(cat,spec){
     spec={od:spec.od/25.4,L:spec.L/25.4,Q:spec.Q,txt:`ø${Lc(spec.od,0)} × ${Lc(spec.L,0)} ${LUl()} × ${spec.Q} pcs`};
     spec.vol=Math.PI/4*spec.od*spec.od*spec.L*spec.Q;
   }
-  const fams=[...new Set(DIGGER_DATA.filter(r=>r[1]===cat||(r[1]==='CL'&&r[4].toUpperCase().startsWith(cat))).map(r=>r[4]))].sort();
+  const fams=[...new Set(DIGGER_DATA.filter(r=>r[1]===cat||(cat==='RD'&&r[1]==='EL')||(r[1]==='CL'&&r[4].toUpperCase().startsWith(cat))).map(r=>r[4]))].sort();
   if(DG.fam[cat]&&!fams.includes(DG.fam[cat]))DG.fam[cat]='';
   const best=[[],[]];
   DIGGER_DATA.forEach(r=>{
@@ -1175,11 +1175,11 @@ function dgUpdate(cat,spec){
   const isCL=x=>x.r[1]==='CL'?0:1;
   best.forEach(a=>a.sort((x,y)=>(prefCL?isCL(x)-isCL(y):0)||x.v-y.v||y.r[5]-x.r[5]));
   const ucOf=r=>{const m=r[7]; if(!(m>0))return '';
-    return r[0]===1?`<span class="uc" title="Unit Cost (column M of the report): offall is priced per lb">$ ${nf(m,2)}<small>/lb</small></span>`:`<span class="uc" title="Unit Cost (column M of the report), per piece">$ ${nf(m,2)}<small>/pc</small></span>`};
-  const qtyOf=r=>r[0]===1?Wu(r[5]*0.45359237,0):`${r[5]} pcs`;
+    return r[0]===1&&r[1]!=='EL'?`<span class="uc" title="Unit Cost (column M of the report): offall is priced per lb">$ ${nf(m,2)}<small>/lb</small></span>`:`<span class="uc" title="Unit Cost (column M of the report), per piece">$ ${nf(m,2)}<small>/pc</small></span>`};
+  const qtyOf=r=>r[0]===1&&r[1]!=='EL'?Wu(r[5]*0.45359237,0):`${r[5]} pcs`;
   const availOf=r=>r[0]===1?1:r[5];
   const shortOf=(r,N)=>N>availOf(r)?`<span class="dgshort">Available (${availOf(r)} pc${availOf(r)>1?'s':''}) is less than demanded (${N} pcs)</span>`:'';
-  const liOf=({r,v,i,N,cost},col)=>`<li draggable="true" class="${inCombo(cat,i)?'inc ':''}${r[8]>0?'age'+r[8]:''}" data-i="${i}" title="Click to compare its cost · drag to the Feedstock box (or double-click) to use these dimensions" style="--c:var(${col})"><span class="lot">${r[8]>0?`<span class="agetag" title="Time in stock (Aging Period)">${AGE_SHORT[r[8]]}</span>`:''}<span class="fill" title="Whole order ÷ volume of the Feedstock pieces it needs">${nf(Math.min(100,spec.vol/(v*(N||1))*100),0)}%</span>${r[3]}</span><div class="row"><span class="meta">${r[1]==='CL'?'Collar · ':''}${dgSize(r)} ${LUl()} · ${qtyOf(r)}${r[6]?' · '+r[6]:''}</span>${ucOf(r)}<button type="button" class="dgadd" title="Add this lot to the combination" aria-label="Add this lot to the combination">${inCombo(cat,i)?'✓':'+'}</button></div>${isFinite(cost)?`<span class="dgpc" title="Cost of one demanded piece with this lot as the Feedstock: whole calculation (placement, cutting sequence, depreciation) × Unit Cost">Piece cost <b>$ ${nf(cost,2)}</b></span>`:''}${N?shortOf(r,N):''}</li>`;
+  const liOf=({r,v,i,N,cost},col)=>`<li draggable="true" class="${inCombo(cat,i)?'inc ':''}${r[8]>0?'age'+r[8]:''}" data-i="${i}" title="Click to compare its cost · drag to the Feedstock box (or double-click) to use these dimensions" style="--c:var(${col})"><span class="lot">${r[8]>0?`<span class="agetag" title="Time in stock (Aging Period)">${AGE_SHORT[r[8]]}</span>`:''}<span class="fill" title="Whole order ÷ volume of the Feedstock pieces it needs">${nf(Math.min(100,spec.vol/(v*(N||1))*100),0)}%</span>${r[3]}</span><div class="row"><span class="meta">${r[1]==='CL'?'Collar · ':r[1]==='EL'?'Electrode · ':''}${dgSize(r)} ${LUl()} · ${qtyOf(r)}${r[6]?' · '+r[6]:''}</span>${ucOf(r)}<button type="button" class="dgadd" title="Add this lot to the combination" aria-label="Add this lot to the combination">${inCombo(cat,i)?'✓':'+'}</button></div>${isFinite(cost)?`<span class="dgpc" title="Cost of one demanded piece with this lot as the Feedstock: whole calculation (placement, cutting sequence, depreciation) × Unit Cost">Piece cost <b>$ ${nf(cost,2)}</b></span>`:''}${N?shortOf(r,N):''}</li>`;
   DG.open=DG.open||{}; DG.combo=DG.combo||{}; DG.qtot=DG.qtot||{}; DG.qtot[cat]=spec.Q;
   { const k=dgDemKey(cat); DG.ckey=DG.ckey||{}; if(DG.ckey[cat]!==k){DG.ckey[cat]=k; DG.combo[cat]=[]} }
   const ageUI=k=>k==='O'&&hasAge?`<div class="dgage" role="group" aria-label="Offall time in stock"><span>Time in stock</span>${[1,2,3,4].map(n=>`<label class="agechip age${n}"><input type="checkbox" data-age="${n}" ${DG.age[n]===false?'':'checked'}>${AGE_SHORT[n]}</label>`).join('')}</div>`:'';
@@ -1970,6 +1970,10 @@ function rAgg(list,I){
   return {N,Q:I.Q,offKg,loss,nomKg,finKg,ringKg,noRule,list:list.map(x=>({n:x.n,q:x.r.I.Q,offKg:x.r.off?x.r.off.kg:0,r:x.r}))};
 }
 function bad1(I){return [I.rho,I.Q,I.od,I.len].some(x=>!(x>0))}
+/* Electrodes (Material Digger lines EL): the Offall they generate is devalued 100% (the whole piece is paid by the demanded pieces). */
+let ELDEV=false;
+function elApplied(){const a=DG.applied; if(!a||a.cat!=='RD'||a.i==null||a.mat)return false; const r=DIGGER_DATA[a.i]; return !!r&&r[1]==='EL'&&a.ids.every((id,j)=>{const e=$(id);return e&&Math.abs(gv(id)-a.vals[j])<1e-6})}
+function elOn(){return ELDEV||elApplied()}
 function rSolve(){
   const I=rRead(); {const L=mfLots('RD',I.Q); if(L)return solveMulti('RD',I,L)}
   const r=rSolveOne(I);
@@ -2031,7 +2035,7 @@ function rSolveOne(I){
   if(off){
     off.kg=off.parts.reduce((s,p)=>s+cylKg(2*p.r,p.z1-p.z0,I.rho),0);
     off.vol=off.kg/I.rho;
-    const m=matchDevRod(off); off.m=m; off.dev=m?m.dev:0;
+    let m=matchDevRod(off); if(elOn())m=Object.assign({v:0,P:0,cls:''},m||{},{dev:1,na:false,info:'Electrode: the Offall is 100% devalued'}); off.m=m; off.dev=m?m.dev:0;
   }
   const pieceKg=tube?cylKg(I.od,Lpc,I.rho)-cylKg(I.id,Lpc,I.rho):cylKg(I.od,Lpc,I.rho);
   const finKg=(tube?cylKg(I.od,I.len,I.rho)-cylKg(I.id,I.len,I.rho):cylKg(I.od,I.len,I.rho))*I.Q;
@@ -2588,6 +2592,10 @@ function packGuide(k){
   o.addEventListener('click',e=>{if(e.target===o||e.target.closest('.pgx'))close()}); document.addEventListener('keydown',kd);
   document.body.appendChild(o); o.querySelector('.pgx').focus();
 }
+/* Lead time field: the user types only the number or range (e.g. 4-6); the unit "week(s)" is shown beside the box and added in the reports. Older saved text ("12 weeks") is still understood. */
+function ltNum(v){return String(v==null?'':v).replace(/\s*weeks?\s*$/i,'')}
+function ltFmt(v){v=String(v==null?'':v).trim(); if(!v)return ''; return /^[\d.\s\u2013-]+$/.test(v)?v+(v==='1'?' week':' weeks'):v}
+window.addEventListener('input',e=>{const t=e.target; if(t&&t.matches&&t.matches('input[data-f="lt"]')){const c=t.value.replace(/[^\d.\u2013-]/g,''); if(c!==t.value){const p=t.selectionStart-(t.value.length-c.length); t.value=c; try{t.setSelectionRange(p,p)}catch(_){}}}},true);
 function escLT(x){return String(x==null?'':x).replace(/[&<>"'`]/g,c=>'&#'+c.charCodeAt(0)+';')}
 function leadGuide(){
   let o=document.getElementById('pkg-modal'); if(o)o.remove();
@@ -2624,7 +2632,7 @@ function mchFin(k){
     const g=ok?mg+d:NaN, bad=!(g<100);
     return `<tr class="${d===0?'base':''}"><td>${isFinite(g)?pc(g):'—'}${d?` <small>(${d>0?'+':'−'}${Math.abs(d)})</small>`:''}</td>${qs.map((n,i)=>{const v=(p.c+mach[i])/(1-g/100);return `<td>${!bad&&(n||fixed)&&isFinite(v)?d2(v):'—'}</td>`}).join('')}</tr>`}).join('')}</tbody></table></div>`;
   const keep=document.activeElement&&document.activeElement.id==='mg-'+k;
-  if(!el.querySelector('.mg')){el.innerHTML=`<span class="l">Final price${el.dataset.t?' · '+el.dataset.t:''}</span><div class="mg"><label for="mg-${k}">Margin</label><input id="mg-${k}" type="number" step="any" max="99.9" value="${m.mg}"><span>%</span></div><div class="mgt"></div><div class="qt"><div class="r"><label for="qq-${k}">Quoted Quantity</label><input id="qq-${k}" data-f="qq" type="number" min="1" step="1" value="${m.qq}" placeholder="pcs"><span class="d">pcs</span></div><div class="r"><label for="qp-${k}">Quoted Price</label><input id="qp-${k}" data-f="qp" type="number" min="0" step="any" value="${m.qp}" placeholder="$ /pc"><span class="d">$ /pc<span class="im"></span></span></div><div class="r pkr"><label for="pk-${k}">Packaging</label><select id="pk-${k}" data-f="pk" aria-label="Packaging level"><option value="">None</option>${PACKS().map((p,i)=>`<option value="${i}" ${String(m.pk)===String(i)?'selected':''}>${p.n} · ${p.t}</option>`).join('')}</select><button type="button" class="pkg" data-guide title="Quick packaging guide: levels, sizes and prices">Guide</button></div><div class="r pos" hidden><label for="po-${k}">Size</label><select id="po-${k}" data-f="po" aria-label="Crate size option"><option value="">Auto · cheapest fit</option>${PACKS()[Math.max(0,+m.pk)||0].opts.map((o,i)=>`<option value="${i}">${o.lab}</option>`).join('')}</select></div><div class="r pkq"><label class="pql" for="pn-${k}">Qty</label><input id="pn-${k}" class="pn" data-f="pn" type="number" min="1" step="1" value="${m.pn}" aria-label="Number of crates" title="Number of crates of the selected packaging"><span class="d ps"></span></div><div class="r pkd"><span class="d pd"></span></div><div class="tot"><span class="t">Price per piece · <span class="tl">EXW Parma-OH</span></span><b class="tv">—</b></div><div class="r fmr"><label>Final margin</label><b class="fm num">—</b></div><span class="s fnote">Price = (Material piece cost + Machining total per pc) ÷ (1 − Margin). Rows: margin −10, −5, defined, +5, +10 points.</span><div class="ltt">Lead Time</div><div class="r ltr"><label for="lt-${k}">Lead time</label><input id="lt-${k}" data-f="lt" type="text" maxlength="40" value="${escLT(m.lt)}" placeholder="e.g. 12 weeks" autocomplete="off"><button type="button" class="pkg" data-lead title="Parma machining lead times">Lead-times</button></div></div>`;
+  if(!el.querySelector('.mg')){el.innerHTML=`<span class="l">Final price${el.dataset.t?' · '+el.dataset.t:''}</span><div class="mg"><label for="mg-${k}">Margin</label><input id="mg-${k}" type="number" step="any" max="99.9" value="${m.mg}"><span>%</span></div><div class="mgt"></div><div class="qt"><div class="r"><label for="qq-${k}">Quoted Quantity</label><input id="qq-${k}" data-f="qq" type="number" min="1" step="1" value="${m.qq}" placeholder="pcs"><span class="d">pcs</span></div><div class="r"><label for="qp-${k}">Quoted Price</label><input id="qp-${k}" data-f="qp" type="number" min="0" step="any" value="${m.qp}" placeholder="$ /pc"><span class="d">$ /pc<span class="im"></span></span></div><div class="r pkr"><label for="pk-${k}">Packaging</label><select id="pk-${k}" data-f="pk" aria-label="Packaging level"><option value="">None</option>${PACKS().map((p,i)=>`<option value="${i}" ${String(m.pk)===String(i)?'selected':''}>${p.n} · ${p.t}</option>`).join('')}</select><button type="button" class="pkg" data-guide title="Quick packaging guide: levels, sizes and prices">Guide</button></div><div class="r pos" hidden><label for="po-${k}">Size</label><select id="po-${k}" data-f="po" aria-label="Crate size option"><option value="">Auto · cheapest fit</option>${PACKS()[Math.max(0,+m.pk)||0].opts.map((o,i)=>`<option value="${i}">${o.lab}</option>`).join('')}</select></div><div class="r pkq"><label class="pql" for="pn-${k}">Qty</label><input id="pn-${k}" class="pn" data-f="pn" type="number" min="1" step="1" value="${m.pn}" aria-label="Number of crates" title="Number of crates of the selected packaging"><span class="d ps"></span></div><div class="r pkd"><span class="d pd"></span></div><div class="tot"><span class="t">Price per piece · <span class="tl">EXW Parma-OH</span></span><b class="tv">—</b></div><div class="r fmr"><label>Final margin</label><b class="fm num">—</b></div><span class="s fnote">Price = (Material piece cost + Machining total per pc) ÷ (1 − Margin). Rows: margin −10, −5, defined, +5, +10 points.</span><div class="ltt">Lead Time</div><div class="r ltr"><label for="lt-${k}">Lead time</label><input id="lt-${k}" data-f="lt" type="text" inputmode="decimal" maxlength="40" value="${escLT(ltNum(m.lt))}" placeholder="e.g. 4-6" autocomplete="off" aria-label="Lead time in weeks"><span class="d">week(s)</span><button type="button" class="pkg" data-lead title="Parma machining lead times">Lead-times</button></div></div>`;
     el.addEventListener('input',e=>{const f=e.target.dataset.f; if(f==='mg'||!f){if(e.target.id==='mg-'+k){m.mg=e.target.value;mchFin(k)}return} m[f]=e.target.value; if(f==='qq'&&(omOn(k)||m.out)){mchFin(k);return} qtUpd(el,k)});
     el.addEventListener('change',e=>{const f=e.target.dataset.f;if(f==='pk'){m.pk=e.target.value;m.po='';const so=el.querySelector('select[data-f=po]');if(m.pk!==''){so.length=1;PACKS()[+m.pk].opts.forEach((o,i)=>so.add(new Option(o.lab,i)))}qtUpd(el,k)}else if(f==='po'){m.po=e.target.value;qtUpd(el,k)}});
     el.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-guide]'))packGuide(k);else if(e.target.closest&&e.target.closest('[data-lead]'))leadGuide()});
@@ -2828,7 +2836,7 @@ function rSource(k){
 function rMatSrc(k,listTxt){
   const cat={blocks:'BL',rods:'RD',rounds:'RN'}[k], rows=[], man=manSt(cat), manV=parseFloat(man.v);
   const typ=r=>r[0]===1?'Offall':'Nominal';
-  const lotTxt=(r,n)=>`Lot ${rTxt(r[3])} · ${rTxt(r[4])} · ${typ(r)} stock${n?` · ${n} pc${n>1?'s':''}`:''}${r[7]>0?` · Unit Cost $ ${nf(r[7],2)} /${r[0]===1?'lb':'pc'}`:''}`;
+  const lotTxt=(r,n)=>`Lot ${rTxt(r[3])} · ${rTxt(r[4])} · ${typ(r)} stock${n?` · ${n} pc${n>1?'s':''}`:''}${r[7]>0?` · Unit Cost $ ${nf(r[7],2)} /${r[0]===1&&r[1]!=='EL'?'lb':'pc'}`:''}`;
   const L=mfOn(cat)?DG.mf[cat]:null, a=lotApplied(cat), fromLot=!!(a&&DG.lot[cat]);
   if(man.on&&isFinite(manV)){rows.push(['Price source','Manual piece cost · $ '+nf(manV,2)+' /pc'+(man.note?' · '+rTxt(man.note):'')])}
   else if(L){const t=[...new Set(L.map(x=>typ(DIGGER_DATA[x.i])))].join(' + ');
@@ -3089,7 +3097,7 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
   put(y,7,X1,{formula:`IF(ISNUMBER(${TOTP}),${TOTP},"—")`},{color:XC.ink,b:true,sz:20,h:'right',nf:money,border:{top:thin('FF6F93C4')}});y++;
   blueRow(y,20);put(y,X0,6,'FINAL MARGIN',{color:XC.ink,sz:9,ind:1,wrap:false});
   put(y,7,X1,{formula:`IF(AND(ISNUMBER(${TOTP}),ISNUMBER(${MAT}),N(${TOTP})>0),1-(${MAT}+${H(rf)}+${H(rp)}+${H(rk)})/${TOTP},"—")`},{color:XC.ink,b:true,sz:12,h:'right',nf:'0.0%'});y++;
-  blueRow(y,20);put(y,X0,6,'LEAD TIME',{color:XC.ink,sz:9,ind:1,wrap:false});put(y,7,X1,M.lt||'—',{color:XC.ink,b:true,sz:11,h:'right'});y++;
+  blueRow(y,20);put(y,X0,6,'LEAD TIME',{color:XC.ink,sz:9,ind:1,wrap:false});put(y,7,X1,ltFmt(M.lt)||'—',{color:XC.ink,b:true,sz:11,h:'right'});y++;
   blueRow(y,10);y++;
   para('Price per piece = Quoted Price + packaging per piece (the packaging total divided by the Quoted Quantity). Final margin = 1 − (material piece cost + machining at the Quoted Quantity + packaging, per piece) ÷ price per piece. Price basis: EXW Parma-OH.',{sz:8});
   para('All values come from the calculator at the time of generation; weights and prices follow the display units above (the calculation itself is metric).',{sz:8});
@@ -3424,7 +3432,7 @@ function resultsNow(){
   const cat={blocks:'BL',rods:'RD',rounds:'RN'}[tab]; let src='',age='';
   try{src=rSource(tab)}catch(e){}
   try{if(mfOn(cat))age=[...new Set(DG.mf[cat].map(x=>DIGGER_DATA[x.i][6]))].join('/');else{const a=DG.applied;if(a&&a.cat===cat&&!a.mat&&DIGGER_DATA[a.i])age=String(DIGGER_DATA[a.i][6]||'')}}catch(e){}
-  return {tab,mat,mach,pack,qq,qp,price,margin,lt:M.lt||'',src,age,pk:pc?packXl(pc):'None',dv:DIGGER_DATA.length+'/'+PRICES.length};
+  return {tab,mat,mach,pack,qq,qp,price,margin,lt:ltFmt(M.lt),src,age,pk:pc?packXl(pc):'None',dv:DIGGER_DATA.length+'/'+PRICES.length};
 }
 /* the part on screen is read-only when it is the locked quote or the quote scenario in Production mode */
 const roNow=()=>PAF.mode==='quote'?!!PAF.lock:!!(PAF.prod&&PAF.prod.parts[PAF.live]&&PAF.prod.parts[PAF.live].act===0);
@@ -4084,21 +4092,26 @@ platBoot();
     for (let r = 2; r <= ws.rowCount; r++) {
       if (norm(val(ws.getCell(r, head['warehouse']))).toUpperCase() !== 'AGM12300') continue;
       const desc = norm(val(ws.getCell(r, head['description'])));
-      if (!/nominal|offall/i.test(desc)) continue;
+      if (!/nominal|offall|scrap/i.test(desc)) continue;   // SCRAP is listed together with Offall
       const qty = num(val(ws.getCell(r, head['qty on hand'])));
       if (!(qty > 0)) continue;
       const lot = norm(val(ws.getCell(r, head['lot #'])));
-      const m = /(?:^|[\s-])(BL|RD|RN|CL)\s*-?\s*(?=\d)(.*)$/.exec(lot.replace(/[\u2013\u2014]/g, '-'));
+      const m = /(?:^|[\s-])(BL|RD|RN|CL|EL)\s*-?\s*(?=[\d(])(.*)$/.exec(lot.replace(/[\u2013\u2014]/g, '-'));
       if (!m) continue;
       const cat = m[1], rest = m[2]; let d = null, mm;
       if (cat === 'BL') { mm = reBL.exec(rest); d = mm && mm.slice(1).map(frac); }
       else if (cat === 'CL') { mm = reCL.exec(rest); d = mm && mm.slice(1).map(frac); if (d && d[0] > d[2]) d = [d[2], d[3], d[0], d[1]]; }
+      else if (cat === 'EL') {   /* Electrodes: OD x length. When the lot also has a size in parentheses ("Usable" or not), that one is the size used */
+        mm = new RegExp('\\([^)]*?' + N + X + N, 'i').exec(rest) || re2.exec(rest) || new RegExp('^' + N + '\\s*-\\s*' + N + '(?=\\s*-\\s*EL\\b)', 'i').exec(rest);   // "EL-12-36-EL-254" = 12 x 36
+        d = mm && mm.slice(1).map(frac); }
       else { mm = re2.exec(rest); if (mm && /^\s*x\s*\d/i.test(rest.slice(mm[0].length))) mm = null; d = mm && mm.slice(1).map(frac); }
       if (!d || d.some(x => !isFinite(x))) continue;
       const cost = num(val(ws.getCell(r, head['unit cost']))); if (cost == null) continue;
       const ag = head['aging period'] ? norm(val(ws.getCell(r, head['aging period']))).toLowerCase() : '';   // 1 Under 1 Year, 2 Over 1 Year, 3 Over 2 Years, 4 Over 3 Years, 0 unknown
       const age = /under\s*1/.test(ag) ? 1 : /over\s*3/.test(ag) ? 4 : /over\s*2/.test(ag) ? 3 : /over\s*1/.test(ag) ? 2 : 0;
-      rows.push([/offall/i.test(desc) ? 1 : 0, cat, d, lot, desc.replace(/\s*(NOMINAL STOCK|OFFALL)\s*$/i, '').trim(), qty, norm(val(ws.getCell(r, head['location']))), cost, age]);
+      /* Electrodes: every line is ONE piece (Qty On Hand is its weight in lb, Unit Cost is $/lb): the piece cost is Qty x Unit Cost */
+      const isEL = cat === 'EL';
+      rows.push([/offall|scrap/i.test(desc) ? 1 : 0, cat, d, lot, desc.replace(/\s*(NOMINAL STOCK|OFFALL|SCRAP)\s*$/i, '').trim(), isEL ? 1 : qty, norm(val(ws.getCell(r, head['location']))), isEL ? Math.round(qty * cost * 100) / 100 : cost, age]);
     }
     if (!rows.length) throw new Error('No usable stock rows found in the Parma "Data" sheet');
     return { source: srcName || 'Parma M Aged Report', rows };
