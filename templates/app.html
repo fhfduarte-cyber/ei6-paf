@@ -1063,8 +1063,9 @@ function dgApplyCombo(cat){
   DG.mf[cat]=L.map(x=>({i:x.i,n:x.n,lot:DIGGER_DATA[x.i][3]})); DG.mfKey[cat]=mfSig(cat); DG.lot[cat]=false; DG.applied=null;
   ({BL:render,RD:rRender,RN:qRender})[cat]();
   const fs=$('dg-'+cat).previousElementSibling; if(fs){fs.classList.remove('dg-done');void fs.offsetWidth;fs.classList.add('dg-done')}
+  cbDirty();
 }
-function mfRevert(cat){ if(DG.mf)DG.mf[cat]=null; ({BL:render,RD:rRender,RN:qRender})[cat]() }
+function mfRevert(cat){ if(DG.mf)DG.mf[cat]=null; ({BL:render,RD:rRender,RN:qRender})[cat](); cbDirty() }
 function mfBanner(cat){
   const fs=$('dg-'+cat)&&$('dg-'+cat).previousElementSibling; if(!fs)return;
   fs.querySelectorAll('.mfban').forEach(x=>x.remove()); const on=mfOn(cat); fs.classList.toggle('mf-on',on); if(!on)return;
@@ -1077,6 +1078,7 @@ const esc2=x=>String(x==null?'':x).replace(/[&<>"'`]/g,c=>'&#'+c.charCodeAt(0)+'
 /* ---- Combination of lots: several different lots (Nominal and/or Offall) together cover the pieces asked. Each lot gets its share of pieces;
    every share goes through the whole calculation (placement, cuts, depreciation) with that lot as the Feedstock. Cost only: it is not loaded into the Feedstock box. ---- */
 const AGE_SHORT=['','Under 1y','Over 1y','Over 2y','Over 3y'];
+const cbDirty=()=>{try{if(!roNow())markDirty()}catch(_){}};
 const inCombo=(cat,i)=>((DG.combo||{})[cat]||[]).some(x=>x.i===i);
 function dgComboToggle(cat,i){
   DG.combo=DG.combo||{}; const L=DG.combo[cat]=DG.combo[cat]||[], at=L.findIndex(x=>x.i===i);
@@ -1089,7 +1091,7 @@ function dgComboToggle(cat,i){
       const j=L.length-1; L[j].n-=1; if(L[j].n<=0)L.splice(j,1); left=1}
     L.push({i,n:Math.min(cap,left),cap});
   }
-  dgComboRender(cat); dgSyncAdd(cat);
+  dgComboRender(cat); dgSyncAdd(cat); cbDirty();
 }
 function dgSyncAdd(cat){const box=$('dg-'+cat+'-body'); if(!box)return;
   box.querySelectorAll('li[draggable]').forEach(li=>{const b=li.querySelector('.dgadd'); if(b){const on=inCombo(cat,+li.dataset.i); b.textContent=on?'✓':'+'; li.classList.toggle('inc',on)}})}
@@ -1115,8 +1117,8 @@ function dgComboRender(cat){
   { const cb=o.querySelector('.dgcb[draggable]'); if(cb){cb.addEventListener('dragstart',e=>{if(e.target!==cb)return;DG.drag={cat,combo:true};cb.classList.add('dragging');e.dataTransfer.effectAllowed='copy';try{e.dataTransfer.setData('text/plain','combination')}catch(_){}});cb.addEventListener('dragend',()=>{cb.classList.remove('dragging');DG.drag=null;document.querySelectorAll('.fs-drop').forEach(x=>x.classList.remove('dg-over'))})} }
   const ub=o.querySelector('.dguse'); if(ub)ub.onclick=()=>{const m=manSt(cat); m.on=true; m.v=String(Math.round(avg*100)/100); m.cv=m.v; m.note='average of '+L.length+' lot'+(L.length>1?'s':'')+': '+L.map(x=>DIGGER_DATA[x.i][3]+' × '+x.n).join(', '); ({BL:render,RD:rRender,RN:qRender})[cat]()};
   o.querySelectorAll('input[type=number]').forEach(i=>i.addEventListener('change',()=>{const k=+i.dataset.k, x=L[k]; if(Math.round(+i.value)<=0&&i.value!==''){L.splice(k,1);dgComboRender(cat);dgSyncAdd(cat);return} const others=L.reduce((t,y,j)=>j===k?t:t+y.n,0); x.n=Math.max(1,Math.min(Math.round(+i.value)||1,x.cap,Math.max(1,Q-others))); dgComboRender(cat)}));
-  o.querySelectorAll('.dgrm').forEach(b=>b.onclick=()=>{L.splice(+b.dataset.k,1);dgComboRender(cat);dgSyncAdd(cat)});
-  const c=o.querySelector('.dgclr'); if(c)c.onclick=()=>{DG.combo[cat]=[];dgComboRender(cat);dgSyncAdd(cat)};
+  o.querySelectorAll('.dgrm').forEach(b=>b.onclick=()=>{L.splice(+b.dataset.k,1);dgComboRender(cat);dgSyncAdd(cat);cbDirty()});
+  const c=o.querySelector('.dgclr'); if(c)c.onclick=()=>{DG.combo[cat]=[];dgComboRender(cat);dgSyncAdd(cat);cbDirty()};
 }
 function dgCompare(cat){
   const i=DG.sel[cat]; if(i==null||!DIGGER_DATA[i])return '';
@@ -3114,18 +3116,21 @@ const jclone=o=>JSON.parse(JSON.stringify(o));
   const mb=document.createElement('div');mb.id='modebar';nav.parentNode.insertBefore(mb,nav)})();
 
 /* snapshot of everything one part's calculator holds, so each Part # keeps its own calculation */
+/* The control keys of the Feedstock combination are JSON text with quotes; snapClean strips quotes, so they travel percent-encoded (otherwise the key never matches after a part switch and the combination is dropped). */
+function encKeys(o){const r={};Object.keys(o||{}).forEach(k=>{if(typeof o[k]==='string')r[k]=encodeURIComponent(o[k])});return r}
+function decKeys(o){const r={};Object.keys(o||{}).forEach(k=>{if(typeof o[k]==='string'){try{r[k]=decodeURIComponent(o[k])}catch(_){}}});return r}
 function snapTake(){
   const v={}; document.querySelectorAll('#tab-blocks .side [id],#tab-rods .side [id],#tab-rounds .side [id]').forEach(el=>{
     if(!/^(INPUT|SELECT)$/.test(el.tagName)||/^dg-/.test(el.id))return;
     v[el.id]=el.type==='checkbox'?el.checked:(UK[el.id]?{b:el.dataset.base}:el.value)});
   const tab=TABS.find(k=>!$('tab-'+k).hidden)||'blocks';
   return jclone({v,tab,state:{mat:state.mat,sel:state.sel,view:state.view},rstate:{mat:rstate.mat,view:rstate.view},qstate:{mat:qstate.mat,price:qstate.price,view:qstate.view},
-    MCH:window.__MCH||{},OM:window.__OM||{},XC:window.__XC||{},DG:{fam:DG.fam,env:DG.env,applied:DG.applied||null,lot:DG.lot,man:DG.man||{},mf:DG.mf||{},mfKey:DG.mfKey||{}}});
+    MCH:window.__MCH||{},OM:window.__OM||{},XC:window.__XC||{},DG:{fam:DG.fam,env:DG.env,applied:DG.applied||null,lot:DG.lot,man:DG.man||{},mf:DG.mf||{},mfKey:encKeys(DG.mfKey),combo:DG.combo||{},ckey:encKeys(DG.ckey)}});
 }
 /* Saved states come from the database / a file: coerce them before they ever reach a template string.
    Only the free-text fields (v = vendor, n = quote #, o = notes) may keep special characters; they are never put in markup. */
 function snapClean(o,k){
-  if(typeof o==='string')return (k==='v'||k==='n'||k==='o'||k==='mat')?o.slice(0,300):o.replace(/[<>"'`&]/g,'').slice(0,300);
+  if(typeof o==='string')return (k==='v'||k==='n'||k==='o'||k==='mat'||k==='lot')?o.slice(0,300):o.replace(/[<>"'`&]/g,'').slice(0,300);
   if(Array.isArray(o))return o.slice(0,200).map(x=>snapClean(x,k));
   if(o&&typeof o==='object'){const r={};Object.keys(o).slice(0,400).forEach(q=>{if(q!=='__proto__'&&q!=='constructor'&&q!=='prototype')r[q]=snapClean(o[q],q)});return r}
   return o;
@@ -3139,7 +3144,7 @@ function snapPut(S0_){
   state.mat=S.state.mat;state.sel=S.state.sel;state.hi=-1;state.view=S.state.view;
   rstate.mat=S.rstate.mat;rstate.view=S.rstate.view;qstate.mat=S.qstate.mat;qstate.price=S.qstate.price;qstate.view=S.qstate.view;
   window.__MCH=S.MCH;window.__OM=S.OM;window.__XC=S.XC;window.__MCHP={};
-  DG.fam=S.DG.fam||{BL:'',RD:'',RN:''};DG.env=S.DG.env||{BL:0};DG.applied=S.DG.applied||null;DG.last={};DG.pin={BL:null,RD:null,RN:null};DG.lot=S.DG.lot||{BL:false,RD:false,RN:false};DG.man=jclone(S.DG.man||{});DG.mf=jclone(S.DG.mf||{});DG.mfKey=jclone(S.DG.mfKey||{});DG.mfAvg={};
+  DG.fam=S.DG.fam||{BL:'',RD:'',RN:''};DG.env=S.DG.env||{BL:0};DG.applied=S.DG.applied||null;DG.last={};DG.pin={BL:null,RD:null,RN:null};DG.lot=S.DG.lot||{BL:false,RD:false,RN:false};DG.man=jclone(S.DG.man||{});DG.mf=jclone(S.DG.mf||{});DG.mfKey=decKeys(S.DG.mfKey);DG.combo=jclone(S.DG.combo||{});DG.ckey=decKeys(S.DG.ckey);DG.mfAvg={};
   Object.keys(DG.mf).forEach(c=>{const L=DG.mf[c]; if(!Array.isArray(L)||!L.length){DG.mf[c]=null;return} const m=L.map(x=>({...x,i:DIGGER_DATA.findIndex(r=>r[3]===x.lot)})); DG.mf[c]=m.every(x=>x.i>=0&&x.n>0)?m:null});
   render();rRender();qRender();showTab(S.tab);
 }
