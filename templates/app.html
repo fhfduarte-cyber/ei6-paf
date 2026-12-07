@@ -965,8 +965,8 @@ function dgOk(cat,r){
 }
 /* Price per kg of a stock lot: nominal Unit Cost is per piece (÷ weight of the piece), offall Unit Cost is per lb. */
 function lotPerKg(cat,r){
-  const d=r[2], d2=n=>'$ '+nf(Math.abs(n),2);
-  if(!(r[7]>0))return null;
+  const d=r[2], d2=n=>'$ '+(n===0?'0':nf(Math.abs(n),2));   // a lot with Unit Cost 0 is a real $ 0 price
+  if(!(r[7]>=0))return null;
   if(r[0]===1&&r[1]!=='EL')return {perKg:r[7]*LB2KG,how:`${d2(r[7])}/lb`};
   let elp=null; if(cat==='BL'&&r[1]==='EL'){try{elp=elPrism(r,readIn())}catch(e){} if(!elp)return null}
   const vol=elp?elp.N[0]*elp.N[1]*elp.N[2]/16387.064:r[1]==='BL'?d[0]*d[1]*d[2]:r[1]==='CL'?Math.PI/4*(d[0]*d[0]*d[1]+d[2]*d[2]*d[3]):Math.PI/4*d[0]*d[0]*d[1];
@@ -978,7 +978,7 @@ function lotPerKg(cat,r){
 function lotApplied(cat){
   const a=DG.applied; if(!a||a.cat!==cat||a.i==null||a.mat)return null;
   if(!a.ids.every((id,j)=>{const e=$(id);return e&&Math.abs(gv(id)-a.vals[j])<1e-6}))return null;
-  const r=DIGGER_DATA[a.i]; return r&&r[7]>0?r:null;
+  const r=DIGGER_DATA[a.i]; return r&&r[7]>=0?r:null;
 }
 /* Price per kg used by the costing: the Material cost list item, or (when the user confirms it) the Unit Cost of the Digger lot loaded as Feedstock. */
 function priceMat(cat){
@@ -1049,6 +1049,7 @@ function mfSig(cat){
 function mfLots(cat,Q){
   if(!MULTIF_ON||NOMF)return null; const L=DG.mf&&DG.mf[cat]; if(!L||!L.length)return null;
   DG.mfKey=DG.mfKey||{};
+  if(DG.adoptM&&DG.adoptM[cat]&&DG.mfKey[cat]&&L.reduce((t,x)=>t+x.n,0)===Q)DG.mfKey[cat]=mfSig(cat);
   if(L.reduce((t,x)=>t+x.n,0)!==Q||DG.mfKey[cat]!==mfSig(cat)){DG.mf[cat]=null;return null}
   return L;
 }
@@ -1155,7 +1156,7 @@ function dgComboRender(cat){
 function dgCompare(cat){
   const i=DG.sel[cat]; if(i==null||!DIGGER_DATA[i])return '';
   const r=DIGGER_DATA[i], d=r[2], d2=n=>'$ '+nf(Math.abs(n),2), head=`<b>Lot ${r[3]}</b>`;
-  if(!(r[7]>0))return `<p>${head}: no Unit Cost in the report.</p>`;
+  if(!(r[7]>=0))return `<p>${head}: $ 0 /${r[0]===1&&r[1]!=='EL'?'lb':'pc'}.</p>`;
   const P=(window.__MCHP||{})[cat==='BL'?'b':cat==='RD'?'r':'q'], base=P&&P[0]?listBase(cat,P[0].b):NaN;   // always against the calculated cost with the price list item (not the manual one)
   const sim=dgSim(cat,r);
   if(!sim)return `<p>${head}: does not work as the Feedstock for this calculation.</p>`;
@@ -1177,7 +1178,7 @@ function dgDemKey(cat){
 function dgPin(cat){ if(!DG.pin[cat]&&DG.last[cat])DG.pin[cat]={key:dgDemKey(cat),spec:DG.last[cat]}; }
 document.addEventListener('input',e=>{ if(!e.isTrusted&&!e.commit)return; const t=e.target; if(!t||!t.closest)return;
   const fs=t.closest('aside.side > section.card'); if(!fs)return; const root=fs.closest('[id^=tab-]'); if(!root)return;
-  const cat=Object.keys(DG_TAB).find(k=>DG_TAB[k]===root.id); if(cat&&[...root.querySelectorAll('aside.side > section.card')].indexOf(fs)===(cat==='BL'?2:1)){DG.pin[cat]=null; if(DG.mf)DG.mf[cat]=null} },true);
+  const cat=Object.keys(DG_TAB).find(k=>DG_TAB[k]===root.id); if(cat){ if(DG.adoptC)DG.adoptC[cat]=0; if(DG.adoptM)DG.adoptM[cat]=0 } if(cat&&[...root.querySelectorAll('aside.side > section.card')].indexOf(fs)===(cat==='BL'?2:1)){DG.pin[cat]=null; if(DG.mf)DG.mf[cat]=null} },true);
 document.addEventListener('change',e=>{const t=e.target; if(!t||!t.name||!t.name.startsWith('psrc-'))return;
   const cat=t.name.slice(5); DG.lot[cat]=t.value==='lot'; ({BL:render,RD:rRender,RN:qRender})[cat]();});
 function dgUpdate(cat,spec){
@@ -1206,14 +1207,14 @@ function dgUpdate(cat,spec){
   const prefCL=cat!=='BL'&&!!$((cat==='RD'?'r':'q')+'Collar').checked;   // Collar ticked in the Feedstock: collars come first
   const isCL=x=>x.r[1]==='CL'?0:1;
   best.forEach(a=>a.sort((x,y)=>(prefCL?isCL(x)-isCL(y):0)||x.v-y.v||y.r[5]-x.r[5]));
-  const ucOf=r=>{const m=r[7]; if(!(m>0))return '';
-    return r[0]===1&&r[1]!=='EL'?`<span class="uc" title="Unit Cost (column M of the report): offall is priced per lb">$ ${nf(m,2)}<small>/lb</small></span>`:`<span class="uc" title="Unit Cost (column M of the report), per piece">$ ${nf(m,2)}<small>/pc</small></span>`};
+  const ucOf=r=>{const m=r[7]; if(!(m>=0))return ''; const t=m===0?'0':nf(m,2);
+    return r[0]===1&&r[1]!=='EL'?`<span class="uc" title="Unit Cost (column M of the report): offall is priced per lb">$ ${t}<small>/lb</small></span>`:`<span class="uc" title="Unit Cost (column M of the report), per piece">$ ${t}<small>/pc</small></span>`};
   const qtyOf=r=>r[0]===1&&r[1]!=='EL'?Wu(r[5]*0.45359237,0):`${r[5]} pcs`;
   const availOf=r=>r[0]===1?1:r[5];
   const shortOf=(r,N)=>N>availOf(r)?`<span class="dgshort">Available (${availOf(r)} pc${availOf(r)>1?'s':''}) is less than demanded (${N} pcs)</span>`:'';
   const liOf=({r,v,i,N,cost},col)=>`<li draggable="true" class="${inCombo(cat,i)?'inc ':''}${r[8]>0?'age'+r[8]:''}" data-i="${i}" title="Click to compare its cost · drag to the Feedstock box (or double-click) to use these dimensions" style="--c:var(${col})"><span class="lot">${r[8]>0?`<span class="agetag" title="Time in stock (Aging Period)">${AGE_SHORT[r[8]]}</span>`:''}<span class="fill" title="Whole order ÷ volume of the Feedstock pieces it needs">${nf(Math.min(100,spec.vol/(v*(N||1))*100),0)}%</span>${r[3]}</span><div class="row"><span class="meta">${r[1]==='CL'?'Collar · ':r[1]==='EL'?'Electrode · ':''}${dgSize(r)} ${LUl()} · ${qtyOf(r)}${r[6]?' · '+r[6]:''}</span>${ucOf(r)}<button type="button" class="dgadd" title="Add this lot to the combination" aria-label="Add this lot to the combination">${inCombo(cat,i)?'✓':'+'}</button></div>${isFinite(cost)?`<span class="dgpc" title="Cost of one demanded piece with this lot as the Feedstock: whole calculation (placement, cutting sequence, depreciation) × Unit Cost">Piece cost <b>$ ${nf(cost,2)}</b></span>`:''}${N?shortOf(r,N):''}</li>`;
   DG.open=DG.open||{}; DG.combo=DG.combo||{}; DG.qtot=DG.qtot||{}; DG.qtot[cat]=spec.Q;
-  { const k=dgDemKey(cat); DG.ckey=DG.ckey||{}; if(DG.ckey[cat]!==k){DG.ckey[cat]=k; DG.combo[cat]=[]} }
+  { const k=dgDemKey(cat); DG.ckey=DG.ckey||{}; if(DG.adoptC&&DG.adoptC[cat]&&DG.ckey[cat]){DG.ckey[cat]=k} DG.adoptC&&(DG.adoptC[cat]=0); if(DG.ckey[cat]!==k){DG.ckey[cat]=k; DG.combo[cat]=[]} }
   const ageUI=k=>k==='O'&&hasAge?`<div class="dgage" role="group" aria-label="Offall time in stock"><span>Time in stock</span>${[1,2,3,4].map(n=>`<label class="agechip age${n}"><input type="checkbox" data-age="${n}" ${DG.age[n]===false?'':'checked'}>${AGE_SHORT[n]}</label>`).join('')}</div>`:'';
   const sec=(k,title,a,col)=>`<details class="dgsec" data-k="${k}" ${DG.open[cat+k]?'open':''}><summary><span>${title}</span><b class="cnt">${a.length} fit</b></summary>${ageUI(k)}${a.length?`<ol class="dglist" data-k="${k}">${a.map(x=>liOf(x,col)).join('')}</ol>`:'<div class="none">No stock can make even 1 piece.</div>'}</details>`;
   box.innerHTML=`<div class="dgrow"><label for="dg-${cat}-fam">Material</label><select id="dg-${cat}-fam"><option value="">All</option>${fams.map(f=>`<option ${f===DG.fam[cat]?'selected':''}>${f}</option>`).join('')}</select></div>
@@ -2869,7 +2870,7 @@ function rSource(k){
 function rMatSrc(k,listTxt){
   const cat={blocks:'BL',rods:'RD',rounds:'RN'}[k], rows=[], man=manSt(cat), manV=parseFloat(man.v);
   const typ=r=>r[0]===1?'Offall':'Nominal';
-  const lotTxt=(r,n)=>`Lot ${rTxt(r[3])} · ${rTxt(r[4])} · ${typ(r)} stock${n?` · ${n} pc${n>1?'s':''}`:''}${r[7]>0?` · Unit Cost $ ${nf(r[7],2)} /${r[0]===1&&r[1]!=='EL'?'lb':'pc'}`:''}`;
+  const lotTxt=(r,n)=>`Lot ${rTxt(r[3])} · ${rTxt(r[4])} · ${typ(r)} stock${n?` · ${n} pc${n>1?'s':''}`:''}${r[7]>=0?` · Unit Cost $ ${r[7]===0?'0':nf(r[7],2)} /${r[0]===1&&r[1]!=='EL'?'lb':'pc'}`:''}`;
   const L=mfOn(cat)?DG.mf[cat]:null, a=lotApplied(cat), fromLot=!!(a&&DG.lot[cat]);
   if(man.on&&isFinite(manV)){rows.push(['Price source','Manual piece cost · $ '+nf(manV,2)+' /pc'+(man.note?' · '+rTxt(man.note):'')])}
   else if(L){const t=[...new Set(L.map(x=>typ(DIGGER_DATA[x.i])))].join(' + ');
@@ -3185,7 +3186,7 @@ function snapPut(S0_){
   state.mat=S.state.mat;state.sel=S.state.sel;state.hi=-1;state.view=S.state.view;
   rstate.mat=S.rstate.mat;rstate.view=S.rstate.view;qstate.mat=S.qstate.mat;qstate.price=S.qstate.price;qstate.view=S.qstate.view;
   window.__MCH=S.MCH;window.__OM=S.OM;window.__XC=S.XC;window.__MCHP={};
-  DG.fam=S.DG.fam||{BL:'',RD:'',RN:''};DG.env=S.DG.env||{BL:0};DG.applied=S.DG.applied||null;DG.last={};DG.pin={BL:null,RD:null,RN:null};DG.lot=S.DG.lot||{BL:false,RD:false,RN:false};DG.man=jclone(S.DG.man||{});DG.mf=jclone(S.DG.mf||{});DG.mfKey=decKeys(S.DG.mfKey);DG.combo=jclone(S.DG.combo||{});DG.ckey=decKeys(S.DG.ckey);DG.mfAvg={};
+  DG.fam=S.DG.fam||{BL:'',RD:'',RN:''};DG.env=S.DG.env||{BL:0};DG.applied=S.DG.applied||null;DG.last={};DG.pin={BL:null,RD:null,RN:null};DG.lot=S.DG.lot||{BL:false,RD:false,RN:false};DG.man=jclone(S.DG.man||{});DG.mf=jclone(S.DG.mf||{});DG.mfKey=decKeys(S.DG.mfKey);DG.combo=jclone(S.DG.combo||{});DG.ckey=decKeys(S.DG.ckey);DG.adoptC={BL:1,RD:1,RN:1};DG.adoptM={BL:1,RD:1,RN:1};DG.mfAvg={};
   Object.keys(DG.mf).forEach(c=>{const L=DG.mf[c]; if(!Array.isArray(L)||!L.length){DG.mf[c]=null;return} const m=L.map(x=>({...x,i:DIGGER_DATA.findIndex(r=>r[3]===x.lot)})); DG.mf[c]=m.every(x=>x.i>=0&&x.n>0)?m:null});
   render();rRender();qRender();showTab(S.tab);
 }
