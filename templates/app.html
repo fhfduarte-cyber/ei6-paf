@@ -908,9 +908,29 @@ const gv=id=>{const el=$(id);let v=parseFloat(el.value);if(UNIT.us&&UK[id]){cons
 const DIGGER_DATA=__D.parma_stock.rows;
 const DG={fam:{BL:'',RD:'',RN:''},env:{BL:0},last:{},sel:{BL:null,RD:null,RN:null},pin:{BL:null,RD:null,RN:null},lot:{BL:false,RD:false,RN:false}};
 const DG_TOL=0.005, DG_CAT={BL:'Blocks (BL)',RD:'Rods (RD)',RN:'Rounds (RN)'};
+/* Electrode (EL) used to make BLOCKS: the blocks are taken from the circular section of the electrode. A rectangular section W x H fits when
+   (W + 3/4")^2 + (H + 3/4")^2 <= OD^2 (3/4" is lost on the width and 3/4" on the thickness as cutting margin). The Feedstock handed to the Blocks solver is the
+   prism W x H x L (all the rest is Offall, 100% devalued): the best arrangement of m x n blocks across and k along the length is chosen. Single demand only. */
+const EL_MARGIN=19.05;
+function elPrism(r,I){
+  if(!r||r[1]!=='EL'||!I||I.on2||!I.P||!I.A)return null;
+  const OD=r[2][0]*25.4, L=r[2][1]*25.4, pc=I.P.map((p,i)=>p+I.A[i]);
+  if(pc.some(x=>!(x>0)))return null;
+  let best=null;
+  [[0,1,2],[0,2,1],[1,2,0]].forEach(([a,b,c])=>{
+    const x=pc[a],y=pc[b],z=pc[c],k=Math.floor((L+0.01)/z); if(k<1)return;
+    for(let m=1;m<=8;m++)for(let n=1;n<=8;n++){
+      const W=m*x,H=n*y; if((W+EL_MARGIN)*(W+EL_MARGIN)+(H+EL_MARGIN)*(H+EL_MARGIN)>OD*OD)continue;
+      const cap=m*n*k, area=W*H;
+      if(!best||cap>best.cap||(cap===best.cap&&area<best.area))best={cap,area,m,n,k,W,H,OD,L,N:[W+0.01,H+0.01,L]};
+    }});
+  return best;
+}
+const blN=(r,I0)=>{const p=r[1]==='EL'?elPrism(r,I0):null; return p?p.N:r[2].map(x=>x*25.4)};
 function dgFit(cat,spec,r){
   const c=r[1], d=r[2];
   if(cat==='BL'){
+    if(c==='EL'){let p=null; try{p=elPrism(r,readIn())}catch(e){} return p?p.N[0]*p.N[1]*p.N[2]/16387.064:null}
     if(c!=='BL')return null;
     const s=[...d].sort((a,b)=>a-b);
     return spec.ss.every(q=>s.every((x,i)=>x>=q[i]-DG_TOL))?s[0]*s[1]*s[2]:null;
@@ -933,7 +953,7 @@ function dgSize(r){
 function dgOk(cat,r){
   const d=r[2], mm=x=>x*25.4, saveMix=MIXON; let res;
   try{
-    if(cat==='BL'){const o=readIn; readIn=()=>Object.assign(o(),{N:d.map(mm)}); try{res=solve()}finally{readIn=o}}
+    if(cat==='BL'){const o=readIn, pel=ELDEV; ELDEV=r[1]==='EL'; readIn=()=>{const I0=o(); return Object.assign(I0,{N:blN(r,I0)})}; try{res=solve()}finally{readIn=o;ELDEV=pel}}
     else{
       const isR=cat==='RD', o=isR?rRead:qRead;
       const ov=r[1]==='CL'?{collar:true,d1:mm(d[0]),l1:mm(d[1]),D2:mm(d[2]),l2:mm(d[3])}:{collar:false,D:mm(d[0]),L:mm(d[1])};
@@ -948,7 +968,8 @@ function lotPerKg(cat,r){
   const d=r[2], d2=n=>'$ '+nf(Math.abs(n),2);
   if(!(r[7]>0))return null;
   if(r[0]===1&&r[1]!=='EL')return {perKg:r[7]*LB2KG,how:`${d2(r[7])}/lb`};
-  const vol=r[1]==='BL'?d[0]*d[1]*d[2]:r[1]==='CL'?Math.PI/4*(d[0]*d[0]*d[1]+d[2]*d[2]*d[3]):Math.PI/4*d[0]*d[0]*d[1];
+  let elp=null; if(cat==='BL'&&r[1]==='EL'){try{elp=elPrism(r,readIn())}catch(e){} if(!elp)return null}
+  const vol=elp?elp.N[0]*elp.N[1]*elp.N[2]/16387.064:r[1]==='BL'?d[0]*d[1]*d[2]:r[1]==='CL'?Math.PI/4*(d[0]*d[0]*d[1]+d[2]*d[2]*d[3]):Math.PI/4*d[0]*d[0]*d[1];
   let rho; try{rho=cat==='BL'?readIn().D:(cat==='RD'?rRead():qRead()).rho}catch(e){rho=NaN}
   if(!(rho>0))return null;
   const kg=vol*16.387064e-6*rho; return {perKg:r[7]/kg,how:`${d2(r[7])} per piece, ${Wu(kg,1)}`};
@@ -981,7 +1002,7 @@ function dgMark(cat,light){
 function dgSim(cat,r,q){
   const d=r[2], mm=x=>x*25.4, saveMix=MIXON, pn=NOMF; let res; const qo=q>0?{Q:q}:{}; NOMF=true;
   try{
-    if(cat==='BL'){const o=readIn; readIn=()=>Object.assign(o(),{N:d.map(mm)},qo); try{res=solve()}finally{readIn=o}}
+    if(cat==='BL'){const o=readIn, pel=ELDEV; ELDEV=r[1]==='EL'; readIn=()=>{const I0=o(); return Object.assign(I0,{N:blN(r,I0)},qo)}; try{res=solve()}finally{readIn=o;ELDEV=pel}}
     else{
       const isR=cat==='RD', o=isR?rRead:qRead;
       const ov=Object.assign(r[1]==='CL'?{collar:true,d1:mm(d[0]),l1:mm(d[1]),D2:mm(d[2]),l2:mm(d[3])}:{collar:false,D:mm(d[0]),L:mm(d[1])},qo);
@@ -1038,7 +1059,7 @@ function solveMulti(cat,I0,L){
   try{
     for(const x of L){
       const r0=DIGGER_DATA[x.i], d=r0[2];
-      const ov=Object.assign(isB?{N:d.map(mm)}:(r0[1]==='CL'?{collar:true,d1:mm(d[0]),l1:mm(d[1]),D2:mm(d[2]),l2:mm(d[3])}:{collar:false,D:mm(d[0]),L:mm(d[1])}),{Q:x.n});
+      const ov=Object.assign(isB?{N:blN(r0,rd())}:(r0[1]==='CL'?{collar:true,d1:mm(d[0]),l1:mm(d[1]),D2:mm(d[2]),l2:mm(d[3])}:{collar:false,D:mm(d[0]),L:mm(d[1])}),{Q:x.n});
       const f=()=>Object.assign(rd(),ov); if(isB)readIn=f; else if(isR)rRead=f; else qRead=f;
       let res; const pel=ELDEV; ELDEV=r0[1]==='EL'; try{res=solver()}finally{ELDEV=pel; if(isB)readIn=rd; else if(isR)rRead=rd; else qRead=rd}
       if(res.error)return {error:`Lot <b>${r0[3]}</b> cannot make its ${x.n} pcs: ${res.error}`};
@@ -1074,6 +1095,17 @@ function mfBanner(cat){
   b.querySelector('.mfrev').onclick=()=>mfRevert(cat);
   const h=fs.querySelector('header'); if(h)h.after(b); else fs.prepend(b);
 }
+/* Note shown in the Feedstock of Blocks while an Electrode (dragged from the Material Digger) is the Feedstock. */
+function elBanner(cat){
+  const fs=$('dg-'+cat)&&$('dg-'+cat).previousElementSibling; if(!fs)return;
+  fs.querySelectorAll('.elban').forEach(x=>x.remove());
+  const a=DG.applied; if(cat!=='BL'||!a||a.cat!=='BL'||!a.el||!lotApplied0(a))return;
+  const e=a.el, f=x=>Lc(x*25.4,1), u=LUl();
+  const b=document.createElement('div'); b.className='mfban elban';
+  b.innerHTML=`<b>Electrode as Feedstock</b><span>ø${f(e.OD)} × ${f(e.L)} ${u} electrode · rectangular section ${f(e.W)} × ${f(e.H)} ${u} (${e.m} × ${e.n} across) × ${e.k} along the length = ${e.cap} block${e.cap>1?'s':''} per electrode.</span><small>Section rule: (W + ¾")² + (H + ¾")² ≤ OD². A cutting margin of ¾" is always lost on the width and ¾" on the thickness when the section is taken out of the electrode. All the remaining Offall is lost in machining (100% devalued); cost = electrode price ÷ blocks.</small>`;
+  const h=fs.querySelector('header'); if(h)h.after(b); else fs.prepend(b);
+}
+function lotApplied0(a){return a.ids.every((id,j)=>{const e=$(id);return e&&Math.abs(gv(id)-a.vals[j])<1e-6})}
 const esc2=x=>String(x==null?'':x).replace(/[&<>"'`]/g,c=>'&#'+c.charCodeAt(0)+';');
 /* ---- Combination of lots: several different lots (Nominal and/or Offall) together cover the pieces asked. Each lot gets its share of pieces;
    every share goes through the whole calculation (placement, cuts, depreciation) with that lot as the Feedstock. Cost only: it is not loaded into the Feedstock box. ---- */
@@ -1149,7 +1181,7 @@ document.addEventListener('input',e=>{ if(!e.isTrusted&&!e.commit)return; const 
 document.addEventListener('change',e=>{const t=e.target; if(!t||!t.name||!t.name.startsWith('psrc-'))return;
   const cat=t.name.slice(5); DG.lot[cat]=t.value==='lot'; ({BL:render,RD:rRender,RN:qRender})[cat]();});
 function dgUpdate(cat,spec){
-  const box=$('dg-'+cat+'-body'); if(!box)return; mfBanner(cat);
+  const box=$('dg-'+cat+'-body'); if(!box)return; mfBanner(cat); elBanner(cat);
   if(spec&&DG.pin[cat]){ if(DG.pin[cat].key===dgDemKey(cat))spec=DG.pin[cat].spec; else DG.pin[cat]=null }
   DG.last[cat]=spec;
   const tag=$('dg-'+cat+'-tag'); if(tag)tag.textContent=DG_CAT[cat].split(' ')[1].replace(/[()]/g,'');
@@ -1162,7 +1194,7 @@ function dgUpdate(cat,spec){
     spec={od:spec.od/25.4,L:spec.L/25.4,Q:spec.Q,txt:`ø${Lc(spec.od,0)} × ${Lc(spec.L,0)} ${LUl()} × ${spec.Q} pcs`};
     spec.vol=Math.PI/4*spec.od*spec.od*spec.L*spec.Q;
   }
-  const fams=[...new Set(DIGGER_DATA.filter(r=>r[1]===cat||(cat==='RD'&&r[1]==='EL')||(r[1]==='CL'&&r[4].toUpperCase().startsWith(cat))).map(r=>r[4]))].sort();
+  const fams=[...new Set(DIGGER_DATA.filter(r=>r[1]===cat||(cat==='RD'&&r[1]==='EL')||(cat==='BL'&&r[1]==='EL')||(r[1]==='CL'&&r[4].toUpperCase().startsWith(cat))).map(r=>r[4]))].sort();
   if(DG.fam[cat]&&!fams.includes(DG.fam[cat]))DG.fam[cat]='';
   const best=[[],[]];
   DIGGER_DATA.forEach(r=>{
@@ -1339,7 +1371,7 @@ function solveCore(N,D,P,A,Q){
           const list=offalls(N,v,order).concat(slots.map(o=>({...o}))).map(o=>{
             const empty=o.size.some(s=>s<1);
             const vol=empty?0:o.size[0]*o.size[1]*o.size[2]/1e9;
-            const m=empty?null:matchDev(o.size);
+            let m=empty?null:matchDev(o.size); if(!empty&&elOn('BL'))m=Object.assign({v:0,P:0,cls:''},m||{},{dev:1,na:false,info:'Electrode: the Offall is 100% devalued'});
             return {...o,empty,vol,kg:vol*D,m,dev:m?m.dev:0};
           });
           const loss=list.reduce((s,o)=>s+o.dev*o.kg,0);
@@ -1972,8 +2004,8 @@ function rAgg(list,I){
 function bad1(I){return [I.rho,I.Q,I.od,I.len].some(x=>!(x>0))}
 /* Electrodes (Material Digger lines EL): the Offall they generate is devalued 100% (the whole piece is paid by the demanded pieces). */
 let ELDEV=false;
-function elApplied(){const a=DG.applied; if(!a||a.cat!=='RD'||a.i==null||a.mat)return false; const r=DIGGER_DATA[a.i]; return !!r&&r[1]==='EL'&&a.ids.every((id,j)=>{const e=$(id);return e&&Math.abs(gv(id)-a.vals[j])<1e-6})}
-function elOn(){return ELDEV||elApplied()}
+function elApplied(cat){const a=DG.applied; if(!a||a.cat!==cat||a.i==null||a.mat)return false; const r=DIGGER_DATA[a.i]; return !!r&&r[1]==='EL'&&a.ids.every((id,j)=>{const e=$(id);return e&&Math.abs(gv(id)-a.vals[j])<1e-6})}
+function elOn(cat){return ELDEV||elApplied(cat)}
 function rSolve(){
   const I=rRead(); {const L=mfLots('RD',I.Q); if(L)return solveMulti('RD',I,L)}
   const r=rSolveOne(I);
@@ -2035,7 +2067,7 @@ function rSolveOne(I){
   if(off){
     off.kg=off.parts.reduce((s,p)=>s+cylKg(2*p.r,p.z1-p.z0,I.rho),0);
     off.vol=off.kg/I.rho;
-    let m=matchDevRod(off); if(elOn())m=Object.assign({v:0,P:0,cls:''},m||{},{dev:1,na:false,info:'Electrode: the Offall is 100% devalued'}); off.m=m; off.dev=m?m.dev:0;
+    let m=matchDevRod(off); if(elOn('RD'))m=Object.assign({v:0,P:0,cls:''},m||{},{dev:1,na:false,info:'Electrode: the Offall is 100% devalued'}); off.m=m; off.dev=m?m.dev:0;
   }
   const pieceKg=tube?cylKg(I.od,Lpc,I.rho)-cylKg(I.id,Lpc,I.rho):cylKg(I.od,Lpc,I.rho);
   const finKg=(tube?cylKg(I.od,I.len,I.rho)-cylKg(I.id,I.len,I.rho):cylKg(I.od,I.len,I.rho))*I.Q;
@@ -2717,7 +2749,8 @@ function dgSet(id,inches){
 }
 function dgApply(cat,i){
   const r=DIGGER_DATA[i]; if(!r)return; dgPin(cat); if(DG.mf)DG.mf[cat]=null; const c=r[1], d=r[2];
-  if(cat==='BL'){ if(c!=='BL')return; dgSet('nW',d[0]);dgSet('nH',d[1]);dgSet('nL',d[2]); dgSetDens('dens',/\bISO\b/i.test(String(r[3]))?1820:1720) }
+  let elInfo=null;
+  if(cat==='BL'){ if(c==='EL'){const p=elPrism(r,readIn()); if(!p)return; elInfo={OD:d[0],L:d[1],m:p.m,n:p.n,k:p.k,cap:p.cap,W:p.W/25.4,H:p.H/25.4}; dgSet('nW',p.N[0]/25.4);dgSet('nH',p.N[1]/25.4);dgSet('nL',p.N[2]/25.4);} else if(c!=='BL')return; else{dgSet('nW',d[0]);dgSet('nH',d[1]);dgSet('nL',d[2]);} dgSetDens('dens',/\bISO\b/i.test(String(r[3]))?1820:1720) }
   else{
     const pre=cat==='RD'?'r':'q', box=$(pre+'Collar');
     const want=c==='CL'; if(box.checked!==want){box.checked=want;box.dispatchEvent(new Event('input',{bubbles:true}))}
@@ -2725,7 +2758,7 @@ function dgApply(cat,i){
     else{dgSet(pre+'D',d[0]);dgSet(pre+'L',d[1])}
   }
   {const pre=cat==='RD'?'r':'q', ids=cat==='BL'?['nW','nH','nL']:c==='CL'?[pre+'D1',pre+'L1',pre+'D2',pre+'L2']:[pre+'D',pre+'L'];
-   if(cat==='BL'?c==='BL':true)DG.applied={cat,i,ids,vals:ids.map(id=>gv(id))}; DG.lot[cat]=false; ({BL:render,RD:rRender,RN:qRender})[cat]()}
+   if(cat==='BL'?(c==='BL'||c==='EL'):true)DG.applied={cat,i,ids,vals:ids.map(id=>gv(id)),...(elInfo?{el:elInfo}:{})}; DG.lot[cat]=false; ({BL:render,RD:rRender,RN:qRender})[cat]()}
   const fs=$('dg-'+cat).previousElementSibling; if(fs){fs.classList.remove('dg-done');void fs.offsetWidth;fs.classList.add('dg-done')}
 }
 document.querySelectorAll('.dg').forEach(card=>{
