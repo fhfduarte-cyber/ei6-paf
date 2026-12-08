@@ -326,7 +326,7 @@ select{background:var(--surface-2);color:var(--fg);border:1px solid var(--line-s
 .mch .act button.add{border-color:var(--brand);color:var(--brand);font-weight:700}
 .mch .act button:hover{background:var(--brand-soft)}
 .mch .sub{font-size:11px;color:var(--fg-muted);margin:0}
-.psrc{display:flex;flex-direction:column;gap:3px;margin:8px 0 2px;padding:8px 10px;border:1px solid var(--brand);border-radius:var(--radius);background:var(--brand-soft);font-size:12px}.psrc .pstl{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-muted)}.psrc label{display:flex;align-items:center;gap:6px;cursor:pointer}.psrc input{accent-color:var(--brand)}
+.psrc{display:flex;flex-direction:column;gap:3px;margin:8px 0 2px;padding:8px 10px;border:1px solid var(--brand);border-radius:var(--radius);background:var(--brand-soft);font-size:12px}.psrc .pstl{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-muted)}.psrc label{display:flex;align-items:center;gap:6px;cursor:pointer}.psrc input{accent-color:var(--brand)}.psrc label:has(input:disabled){opacity:.55;cursor:default}.psrc .manin{display:inline-flex;align-items:center;gap:4px;color:var(--fg-muted)}.psrc .manin input{width:90px}.psrc{position:relative}.psrc .psinfo{align-self:flex-start;border:0;background:none;padding:0;font-size:11px;color:var(--brand);text-decoration:underline;cursor:pointer}.psrc .pshow{font-size:11px;line-height:1.35;color:var(--fg-muted);border-top:1px solid var(--brand);margin-top:4px;padding-top:4px}.psrc .pshow p{margin:2px 0}.psrc .pshow p.cur{color:var(--fg)}
 .calc-hint{position:fixed;right:14px;bottom:14px;z-index:900;background:var(--brand);color:var(--brand-ink);font-size:12px;padding:6px 12px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25)}.calc-hint[hidden]{display:none}input.dirty{border-color:var(--demand2)!important;box-shadow:0 0 0 2px var(--demand2-fill)}
 .matcard{display:block;margin:8px 0 2px;border:1px solid var(--line);border-left:3px solid var(--nominal,var(--brand));border-radius:var(--radius);padding:8px 10px;background:var(--surface-2);cursor:grab}
 .matcard:active{cursor:grabbing}.matcard.dragging{opacity:.45}
@@ -981,16 +981,34 @@ function lotApplied(cat){
   const r=DIGGER_DATA[a.i]; return r&&r[7]>=0?r:null;
 }
 /* Price per kg used by the costing: the Material cost list item, or (when the user confirms it) the Unit Cost of the Digger lot loaded as Feedstock. */
+/* How the material price is set: 'feed' (Unit Cost of the Digger lot / average of the combined Feedstock), 'list' (Material from Trading list price), 'lb' (price per lb typed), 'pc' (final price per piece typed). */
+function psMode(cat){
+  const m=manSt(cat); if(m.on)return 'pc'; if(mfAvg(cat)!=null)return 'feed'; if(m.pl)return 'lb';
+  const r=lotApplied(cat), pk=r&&lotPerKg(cat,r); return DG.lot[cat]&&pk&&isFinite(pk.perKg)?'feed':'list';
+}
 function priceMat(cat){
-  const m=matSrc(cat); if(!DG.lot[cat])return m;
+  const m=matSrc(cat), st=manSt(cat);
+  if(psMode(cat)==='lb'){const v=parseFloat(st.pv); if(isFinite(v)&&v>=0)return Object.assign({},m,{kg:v/(UNIT.us?KG_LB:1),manualLb:true})}
+  if(!DG.lot[cat])return m;
   const r=lotApplied(cat), pk=r&&lotPerKg(cat,r); if(!pk||!isFinite(pk.perKg))return m;
   return Object.assign({},m,{kg:pk.perKg,fromLot:r[3]});
 }
 function priceSrcUI(cat){
-  if(manPc(cat)!=null)return '';   // the price per kg is not used: the piece cost is manual or the combined average
-  const r=lotApplied(cat), pk=r&&lotPerKg(cat,r); if(!pk||!isFinite(pk.perKg))return '';
-  const m=matSrc(cat), on=DG.lot[cat], nm='psrc-'+cat;
-  return `<div class="psrc" role="radiogroup" aria-label="Price per ${MUl()} comes from"><span class="pstl">Price per ${MUl()} from</span><label title="Price list item selected above"><input type="radio" name="${nm}" value="list" ${on?'':'checked'}>Material cost · $ ${nf(PP(m.kg),2)}/${MUl()}</label><label title="Unit Cost of the Material Digger lot loaded as Feedstock, converted to $/${MUl()}"><input type="radio" name="${nm}" value="lot" ${on?'checked':''}>Digger lot ${r[3]} · $ ${nf(PP(pk.perKg),2)}/${MUl()}</label></div>`;
+  const m=manSt(cat), nm='psrc-'+cat, u=MUl(), mode=psMode(cat), L=matSrc(cat), r=lotApplied(cat), pk=r&&lotPerKg(cat,r), comb=mfAvg(cat)!=null, okLot=!!(pk&&isFinite(pk.perKg));
+  const esc=x=>String(x==null?'':x).replace(/[&<>"'`]/g,c=>'&#'+c.charCodeAt(0)+';');
+  const feedTxt=comb?`$ ${nf(mfAvg(cat),2)}/pc · average of the combined Feedstock`:okLot?`$ ${nf(PP(pk.perKg),2)}/${u} · Digger lot ${esc(r[3])}`:'drag a Digger lot into the Feedstock';
+  const lstOff=comb?' disabled':'';
+  const HW={feed:`Calculated weight of the Feedstock × the Unit Cost of the lot (or the combined average), per ${u}.`,list:`Calculated weight of the Feedstock × the $/${u} of the Material from Trading list.`,lb:`Calculated weight of the Feedstock × the $/${u} you type.`,pc:`The $/pc you type is the final material cost of the piece; the weight does not change the cost.`};
+  const row=(v,label,title,extra,dis)=>`<label title="${title}"><input type="radio" name="${nm}" value="${v}" ${mode===v?'checked':''} ${dis?'disabled':''}>${label}${extra||''}</label>`;
+  const open=!!(DG.psh&&DG.psh[cat]), names={feed:'Feedstock price',list:'Material from Trading price',lb:'Manual price per '+u,pc:'Manual final price per piece'};
+  const help=`<button type="button" class="psinfo" data-cat="${cat}" aria-expanded="${open}" title="How each option is calculated">${open?'Hide explanation':'How is it calculated?'}</button>${open?`<div class="pshow">${Object.keys(HW).map(k=>`<p ${k===mode?'class="cur"':''}><b>${names[k]}:</b> ${HW[k]}</p>`).join('')}</div>`:''}`;
+  const note=m.on?`<p class="note manote">${manPc(cat)==null?'Enter the manual material cost per piece.':'Manual piece cost: $ '+nf(manPc(cat),2)+' /pc replaces the calculated Piece cost'+(m.note?' ('+esc(m.note)+')':'')+'. Yield, cuts and depreciation are not recalculated from it.'}</p>`:mode==='lb'&&!isFinite(parseFloat(m.pv))?`<p class="note manote">Enter the price per ${u}; until then the Material from Trading price is used.</p>`:'';
+  return `<div class="psrc" role="radiogroup" aria-label="Material price comes from"><span class="pstl">Material price from</span>${help}
+    ${row('feed','Feedstock price · '+feedTxt,'Unit Cost of the Material Digger lot (or the combined Feedstock) loaded in the Feedstock, converted to $/'+u,'',!(okLot||comb))}
+    ${row('list','Material from Trading price · $ '+nf(PP(L.kg),2)+'/'+u,'Price list item selected above','',comb)}
+    ${row('lb','Manual price per '+u+' · ',comb?'Not available for a combined Feedstock (each lot has its own price)':'Type the price per '+u+' to use','<span class="manin"><input type="number" min="0" step="any" data-man="pv" data-cat="'+cat+'" value="'+esc(m.pv)+'" placeholder="0.00" aria-label="Manual price per '+u+'"> $/'+u+'</span>',comb)}
+    ${row('pc','Manual final price per piece · ','Use your own material cost per piece instead of the calculated one','<span class="manin"><input type="number" min="0" step="any" data-man="v" data-cat="'+cat+'" value="'+esc(m.v)+'" placeholder="0.00" aria-label="Manual material piece cost"> $/pc</span>',false)}
+  </div>${note}${!m.on&&comb?`<p class="note manote">Piece cost: $ ${nf(mfAvg(cat),2)} /pc, average of the combined Feedstock (each lot at its own Unit Cost, with yield, cuts and depreciation).</p>`:''}`;
 }
 /* Cost comparison for the card clicked in the Material Digger: its Unit Cost (column M, per stock piece) spread over the demanded pieces vs the material piece cost of the normal calculation (Material cost). */
 function dgMark(cat,light){
@@ -1024,18 +1042,13 @@ function dgCalc(cat,res){
   return {n,wP,loss,calcKg:wP+loss,N:A.N,mx:A.mx};
 }
 /* ---- Manual piece cost: replaces the material piece cost ($/pc) of the calculator (e.g. the average of a Material Digger combination, which already includes yield, cutting sequence and depreciation) ---- */
-function manSt(cat){DG.man=DG.man||{}; return DG.man[cat]||(DG.man[cat]={on:false,v:'',note:''})}
+function manSt(cat){DG.man=DG.man||{}; return DG.man[cat]||(DG.man[cat]={on:false,v:'',note:'',pl:false,pv:''})}
 function manPc(cat){const m=manSt(cat),v=parseFloat(m.v); return m.on&&isFinite(v)&&v>=0?v:mfAvg(cat)}
-function manHTML(cat){
-  const m=manSt(cat), v=manPc(cat), esc=x=>String(x==null?'':x).replace(/[&<>"'`]/g,c=>'&#'+c.charCodeAt(0)+';');
-  const mfn=!m.on&&mfAvg(cat)!=null?`<p class="note manote">Piece cost: $ ${nf(mfAvg(cat),2)} /pc, average of the combined Feedstock (each lot at its own Unit Cost, with yield, cuts and depreciation).</p>`:'';
-  return `<div class="man" data-cat="${cat}"><label class="tg out" title="Use your own material cost per piece instead of the calculated one"><input type="checkbox" data-man="on" data-cat="${cat}" ${m.on?'checked':''}>Manual piece cost</label>
-    <span class="manin" ${m.on?'':'hidden'}><input type="number" min="0" step="any" data-man="v" data-cat="${cat}" value="${esc(m.v)}" placeholder="0.00" aria-label="Manual material piece cost"> $/pc</span></div>
-    ${m.on?`<p class="note manote">${v==null?'Enter the manual material cost per piece.':'Manual piece cost: $ '+nf(v,2)+' /pc replaces the calculated Piece cost'+(m.note?' ('+esc(m.note)+')':'')+'. Yield, cuts and depreciation are not recalculated from it.'}</p>`:mfn}`;
-}
+function manHTML(cat){return ''}
 function listBase(cat,fallback){const L=(window.__LISTB||{})[cat]; const b=isFinite(L)?L:fallback; return b*matSrc(cat).kg/priceMat(cat).kg}
 document.addEventListener('change',e=>{const t=e.target; if(!t||!t.dataset||!t.dataset.man)return; const cat=t.dataset.cat, m=manSt(cat);
-  if(t.dataset.man==='on'){m.on=t.checked; if(!t.checked)m.note=''}else{m.v=t.value; m.note=m.note&&m.v!==m.cv?'':m.note}
+  if(t.dataset.man==='pv'){m.pv=t.value; m.pl=true; m.on=false}
+  else{m.v=t.value; m.on=true; m.pl=false; m.note=m.note&&m.v!==m.cv?'':m.note}
   ({BL:render,RD:rRender,RN:qRender})[cat]()});
 /* ---- Combined Feedstock: several different stock lots, each with its own share of the pieces, are used together as the Feedstock of a calculator.
    Every lot is solved on its own (placement, cutting sequence, Offalls, depreciation) and the pieces of Feedstock of all lots go into one list, so the Offall cards,
@@ -1148,7 +1161,7 @@ function dgComboRender(cat){
   o.innerHTML=`<div class="dgcb" ${MULTIF_ON&&miss<=0?'draggable="true" title="Drag to the Feedstock box to use these lots together as the Feedstock"':''}><div class="dgch"><b>Combination</b><span class="${miss>0?'dgmiss':'dgsave'}">${cov} of ${Q} pcs${miss>0?' · '+miss+' missing':' · complete'}</span><button type="button" class="dgclr">Clear</button></div><ul>${rows}</ul><p class="dgsum">${cmp}${miss>0&&ok?' Cost is for the '+cov+' pcs covered.':''}</p>${ok?`<button type="button" class="dguse" ${miss>0?'disabled title="Cover all the pieces first"':'title="Copy the average to Manual piece cost in Material cost"'}>Use average as Manual piece cost · $ ${nf(avg,2)}/pc</button>`:''}${MULTIF_ON&&miss<=0?'<button type="button" class="dguse dgfeed" title="Use these lots together as the Feedstock (or drag this box to the Feedstock)">Use as Feedstock</button>':''}</div>`;
   { const fb=o.querySelector('.dgfeed'); if(fb)fb.onclick=()=>dgApplyCombo(cat) }
   { const cb=o.querySelector('.dgcb[draggable]'); if(cb){cb.addEventListener('dragstart',e=>{if(e.target!==cb)return;DG.drag={cat,combo:true};cb.classList.add('dragging');e.dataTransfer.effectAllowed='copy';try{e.dataTransfer.setData('text/plain','combination')}catch(_){}});cb.addEventListener('dragend',()=>{cb.classList.remove('dragging');DG.drag=null;document.querySelectorAll('.fs-drop').forEach(x=>x.classList.remove('dg-over'))})} }
-  const ub=o.querySelector('.dguse'); if(ub)ub.onclick=()=>{const m=manSt(cat); m.on=true; m.v=String(Math.round(avg*100)/100); m.cv=m.v; m.note='average of '+L.length+' lot'+(L.length>1?'s':'')+': '+L.map(x=>DIGGER_DATA[x.i][3]+' × '+x.n).join(', '); ({BL:render,RD:rRender,RN:qRender})[cat]()};
+  const ub=o.querySelector('.dguse'); if(ub)ub.onclick=()=>{const m=manSt(cat); m.on=true; m.pl=false; m.v=String(Math.round(avg*100)/100); m.cv=m.v; m.note='average of '+L.length+' lot'+(L.length>1?'s':'')+': '+L.map(x=>DIGGER_DATA[x.i][3]+' × '+x.n).join(', '); ({BL:render,RD:rRender,RN:qRender})[cat]()};
   o.querySelectorAll('input[type=number]').forEach(i=>i.addEventListener('change',()=>{const k=+i.dataset.k, x=L[k]; if(Math.round(+i.value)<=0&&i.value!==''){L.splice(k,1);dgComboRender(cat);dgSyncAdd(cat);return} const others=L.reduce((t,y,j)=>j===k?t:t+y.n,0); x.n=Math.max(1,Math.min(Math.round(+i.value)||1,x.cap,Math.max(1,Q-others))); dgComboRender(cat)}));
   o.querySelectorAll('.dgrm').forEach(b=>b.onclick=()=>{L.splice(+b.dataset.k,1);dgComboRender(cat);dgSyncAdd(cat);cbDirty()});
   const c=o.querySelector('.dgclr'); if(c)c.onclick=()=>{DG.combo[cat]=[];dgComboRender(cat);dgSyncAdd(cat);cbDirty()};
@@ -1179,8 +1192,9 @@ function dgPin(cat){ if(!DG.pin[cat]&&DG.last[cat])DG.pin[cat]={key:dgDemKey(cat
 document.addEventListener('input',e=>{ if(!e.isTrusted&&!e.commit)return; const t=e.target; if(!t||!t.closest)return;
   const fs=t.closest('aside.side > section.card'); if(!fs)return; const root=fs.closest('[id^=tab-]'); if(!root)return;
   const cat=Object.keys(DG_TAB).find(k=>DG_TAB[k]===root.id); if(cat){ if(DG.adoptC)DG.adoptC[cat]=0; if(DG.adoptM)DG.adoptM[cat]=0 } if(cat&&[...root.querySelectorAll('aside.side > section.card')].indexOf(fs)===(cat==='BL'?2:1)){DG.pin[cat]=null; if(DG.mf)DG.mf[cat]=null} },true);
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.psinfo'); if(!b)return; const cat=b.dataset.cat; DG.psh=DG.psh||{}; DG.psh[cat]=!DG.psh[cat]; ({BL:render,RD:rRender,RN:qRender})[cat]()});
 document.addEventListener('change',e=>{const t=e.target; if(!t||!t.name||!t.name.startsWith('psrc-'))return;
-  const cat=t.name.slice(5); DG.lot[cat]=t.value==='lot'; ({BL:render,RD:rRender,RN:qRender})[cat]();});
+  const cat=t.name.slice(5), m=manSt(cat), v=t.value; m.on=v==='pc'; m.pl=v==='lb'; if(v==='pc'){m.note=m.note&&m.v!==m.cv?'':m.note} DG.lot[cat]=v==='feed'; ({BL:render,RD:rRender,RN:qRender})[cat]();});
 function dgUpdate(cat,spec){
   const box=$('dg-'+cat+'-body'); if(!box)return; mfBanner(cat); elBanner(cat);
   if(spec&&DG.pin[cat]){ if(DG.pin[cat].key===dgDemKey(cat))spec=DG.pin[cat].spec; else DG.pin[cat]=null }
@@ -1734,7 +1748,7 @@ function render(){
       <div class="in">
         ${omSt('blocks').on?omHTML('blocks',cdual?cd.map(d=>dn(d.id)):['']):`
         ${PRICE_SAMPLE?'<div class="sample">Price List Trading not loaded yet. The prices below are examples.</div>':''}
-        <div class="field"><label for="mat">Material · grade and size</label>
+        <div class="field"><label for="mat">Material from Trading</label>
           <select id="mat">${[...new Set(PRICES.map(p=>p.grp))].map(g=>`<optgroup label="${g}">${PRICES.map((p,i)=>p.grp===g?`<option value="${i}" ${i===state.mat?'selected':''}>${p.name} ($ ${nf(PP(p.kg),2)}/${MUl()})${noStock(p)?' · not in stock':''}</option>`:'').join('')}</optgroup>`).join('')}</select></div>
         ${stockMsg(mat)}${matLow('BL')}${matCard('BL')}${priceSrcUI('BL')}${manHTML('BL')}${xcHTML('blocks')}
         <dl class="dl num">
@@ -2229,7 +2243,7 @@ function rRender(){
     <div class="cost">
       <div class="in">
         ${omSt('rods').on?omHTML('rods',['']):`
-        <div class="field"><label for="rmat">Material · grade and size</label>
+        <div class="field"><label for="rmat">Material from Trading</label>
           <select id="rmat">${RODPRICES.map((p,i)=>`<option value="${i}" ${i===rstate.mat?'selected':''}>${p.name} ($ ${nf(PP(p.kg),2)}/${MUl()})${noStock(p)?' · not in stock':''}</option>`).join('')}</select></div>
         ${stockMsg(mat)}${matLow('RD')}${matCard('RD')}${priceSrcUI('RD')}${manHTML('RD')}${xcHTML('rods')}
         <dl class="dl num">
@@ -2427,7 +2441,7 @@ function qRender(){
     <div class="cost">
       <div class="in">
         ${omSt('rounds').on?omHTML('rounds',['']):`
-        ${ROUNDPRICES.length?`<div class="field"><label for="qmat">Material · grade and size</label><select id="qmat">${ROUNDPRICES.map((p,i)=>`<option value="${i}" ${i===qstate.mat?'selected':''}>${p.name} ($ ${nf(PP(p.kg),2)}/${MUl()})${noStock(p)?' · not in stock':''}</option>`).join('')}</select></div>${stockMsg(ROUNDPRICES[Math.min(qstate.mat,ROUNDPRICES.length-1)])}${matLow('RN')}${matCard('RN')}${priceSrcUI('RN')}${manHTML('RN')}${xcHTML('rounds')}`
+        ${ROUNDPRICES.length?`<div class="field"><label for="qmat">Material from Trading</label><select id="qmat">${ROUNDPRICES.map((p,i)=>`<option value="${i}" ${i===qstate.mat?'selected':''}>${p.name} ($ ${nf(PP(p.kg),2)}/${MUl()})${noStock(p)?' · not in stock':''}</option>`).join('')}</select></div>${stockMsg(ROUNDPRICES[Math.min(qstate.mat,ROUNDPRICES.length-1)])}${matLow('RN')}${matCard('RN')}${priceSrcUI('RN')}${manHTML('RN')}${xcHTML('rounds')}`
         :`<div class="field"><label for="qprice">Cost per kg · Price $/kg</label><div class="inp"><input id="qprice" type="number" min="0" step="any" value="${qstate.price}" placeholder="awaiting price list"><span>$/kg</span></div></div>`}
         <dl class="dl num">
           <dt>${label} · ${Wu(r.pieceKg,2)} × ${QT} pcs</dt><dd>${Wu(wP,2)} ${pctn(wP)}</dd>
@@ -2876,8 +2890,9 @@ function rMatSrc(k,listTxt){
   else if(L){const t=[...new Set(L.map(x=>typ(DIGGER_DATA[x.i])))].join(' + ');
     rows.push(['Price source','Material Digger · '+t+' stock · combined Feedstock of '+L.length+' lot'+(L.length>1?'s':'')+(mfAvg(cat)!=null?' · average piece cost $ '+nf(mfAvg(cat),2)+' /pc':'')]);
     L.forEach((x,j)=>rows.push(['Lot '+(j+1),lotTxt(DIGGER_DATA[x.i],x.n)]))}
+  else if(man.pl&&isFinite(parseFloat(man.pv))){rows.push(['Price source','Manual price per '+MUl()+' · $ '+nf(parseFloat(man.pv),2)+' /'+MUl()])}
   else if(fromLot){rows.push(['Price source','Material Digger · '+typ(a)+' stock · Unit Cost of the lot']);rows.push(['Lot',lotTxt(a)])}
-  else{rows.push(['Price source','Trading price list (Material cost)']);if(listTxt)rows.push(['Material · grade and size',listTxt])}
+  else{rows.push(['Price source','Material from Trading price list']);if(listTxt)rows.push(['Material · grade and size',listTxt])}
   return rows;
 }
 function pafBtn(k,mk){return ''; /* the PAF form is generated from the cover */ `<button type="button" class="rpt-btn" data-rpt="${k}" data-mk="${mk}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 1.5h6.5L13 5v9.5H3z M9.5 1.5V5H13 M5.5 8.5h5 M5.5 11h5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>PAF form</button>`}
