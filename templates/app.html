@@ -822,12 +822,12 @@ body.prod #modebar .mb-r>[data-act=save]::before{border-left-color:#6997AD}
 <script nonce="{{NONCE}}">
 /* Datasets and session come from the server (Supabase) */
 const __D=JSON.parse(document.getElementById("ei6-data").textContent), __U=JSON.parse(document.getElementById("ei6-user").textContent);
-/* ---------- Depreciation model (workbook Depreciation_model_proposal_v6.xlsx: sheets PFR = blocks, PRD-N = rods, PDF-N = rounds) ----------
+/* ---------- Depreciation model (workbook Depreciation_model_proposal_v9_final.xlsx: sheets PFR = blocks, ISO = ISO blocks, PRD-N = rods, PDF-N = rounds) ----------
    Offall value ($/lb) = MAX(floor, P0 × R(x)); P0 = reference price of the sheet (by OD, or by width for blocks); R = retention by the size factor x (or v for blocks).
    Below the remnant / scrap thresholds the value is a fixed number from the sheet. Depreciation = 1 − value ÷ P0 (P0 of the sheet, not of the material selected in Costing). */
 const IN=25.4, LB2KG=2.20462, ROUND_MIN_OD=30;          // rounds with OD ≥ 30" follow PDF-N, smaller ones follow PRD-N
-const DEP_DEFAULT={"source":"Depreciation_model_proposal_v6.xlsx (built-in defaults)","version":6,"blocks":{"p0":[[0,2.95],[26,3.2],[40,3.55],[48,3.75]],"vnom":28800,"ra":0.8,"rb":0.5,"rmin":0.15,"va":0.6,"vb":0.04,"floor":0,"bulk":0.3,"remT":2,"remV":1,"scrT":1,"scrV":0,"ramp":1},"rods":{"p0":[[0,3.4],[4.5,3.06],[14.5,2.9]],"lnom":72,"ra":0.7,"rb":0.52,"rmin":0.2,"xa":0.9,"xb":0.5,"floor":0,"ageDays":730,"raAged":0.7,"remL":12,"remV":1.25,"scrL":4,"scrV":0,"w":0.75,"ramp":1},"rounds":{"p0":[[0,3],[28,3.25],[51,3.65],[58,4.45],[65,6]],"lnom":23,"ra":0.615,"rb":0.46,"rmin":0.23,"xa":0.9,"xb":0.5,"floor":0,"ageDays":730,"raAged":0.46,"remL":4,"remV":1,"scrL":1,"scrV":0,"w":0.75,"ramp":1}};
-const DEP=(__D.devaluation&&__D.devaluation.version>=5)?__D.devaluation:DEP_DEFAULT, DEP_FILE='Depreciation_model_proposal_v'+(((__D.devaluation&&__D.devaluation.version>=5)?__D.devaluation:DEP_DEFAULT).version)+'.xlsx';   // old data shape in the database → built-in defaults
+const DEP_DEFAULT={"source":"Depreciation_model_proposal_v9_final.xlsx (built-in defaults)","version":7,"blocks":{"p0":[[0,2.95],[26,3.2],[40,3.55],[48,3.75]],"vnom":28800,"ra":0.8,"rb":0.5,"rmin":0.15,"va":0.6,"vb":0.04,"floor":0,"bulk":0.3,"ramp":1,"remT":0,"remW":100,"remV":0.3,"scrT":1,"scrW":50,"scrV":0},"rods":{"p0":[[0,3.4],[4.5,3.06],[14.5,2.9]],"lnom":72,"ra":0.7,"rb":0.52,"rmin":0.2,"xa":0.9,"xb":0.5,"floor":0,"ageDays":730,"raAged":0.7,"ramp":1,"remL":12,"remV":1.25,"scrL":4,"scrV":0,"w":0.75},"rounds":{"p0":[[0,3],[28,3.25],[51,3.65],[58,4.45],[65,6]],"lnom":23,"ra":0.615,"rb":0.46,"rmin":0.23,"xa":0.9,"xb":0.5,"floor":0,"ageDays":730,"raAged":0.46,"ramp":1,"remL":4,"remV":1,"scrL":1,"scrV":0,"w":0.75},"iso":{"grades":[["ISO",4.783692286],["IGS-743",5.29],["WX-5",4.66893],["WX-7",4.680851],["SIG",3.412325],["T955",6.731415],["XTC-30",4.783692286],["EDM-AF-5",4.783692286],["PFI-25",4.783692286],["2910",4.783692286]],"vnom":13824,"ra":0.6,"rb":0.42,"rmin":0.15,"va":0.5,"vb":0.1,"floor":0,"ageDays":730,"raAged":0.42,"ramp":1,"remW":20,"remV":0.25,"scrT":0.5,"scrW":8,"scrV":0.05}};
+const DEP=(__D.devaluation&&__D.devaluation.version>=5)?__D.devaluation:DEP_DEFAULT, DEP_FILE=String(DEP.source||'').replace(/\s*\(built-in defaults\)\s*$/,'')||'Depreciation workbook';   // old data shape in the database → built-in defaults
 const r6=x=>Math.round(x*1e6)/1e6;
 const depOf=(P,v)=>P>0?Math.max(0,Math.min(1,(P-v)/P)):0;
 const p0Of=(tbl,x)=>{let v=tbl[0][1];tbl.forEach(r=>{if(r6(x)>=r[0])v=r[1]});return v};
@@ -1295,11 +1295,18 @@ function depRulesHtml(kind){
   const $$=v=>'$ '+nf(PP(v*LB2KG),2)+'/'+MUl(), pc=v=>nf(v*100,1)+'%', row=(a,b,c)=>`<tr><td>${a}</td><td>${b}</td><td class="r num">${c}</td></tr>`;
   const tbl=(rows)=>`<div class="tablewrap"><table><thead><tr><th>Rule</th><th>Condition</th><th class="r">Value</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
   const p0=(q,what)=>q.p0.map((r,i)=>row(i?'':'Reference price P0',`${what} ≥ ${r[0]}"`,$$(r[1])));
+  if(kind==='b'&&blockModel()==='ISO'){const q=DEP.iso;
+    return tbl([...q.grades.map((r,i)=>row(i?'':'Reference price P0 by grade',i?r[0]:r[0]+' (default: grade not in the table)',$$(r[1]))),
+      row('Size factor v',`v = MIN(1, volume ÷ ${nf(q.vnom,0)} in³)`,'—'),
+      row('Retention R','v ≥ '+q.va+' (zone A)',pc(q.ra)),row('','v ≥ '+q.vb+(q.ramp?' (zone B): linear from R_B at v = '+q.vb+' up to R_A at v = '+q.va:' (zone B)'),pc(q.rb)),row('',`v < ${q.vb} (zone C): linear to R_min at v = 0`,pc(q.rmin)),
+      row('Remnant',`piece weight < ${nf(q.remW,0)} lb`,pc(q.remV)+' of P0'),row('Scrap',`thickness < ${q.scrT}" or piece weight < ${nf(q.scrW,0)} lb`,pc(q.scrV)+' of P0'),
+      row('Minimum value (floor)','Offall value = MAX(floor, P0 × R)',$$(q.floor))]);}
   if(kind==='b'){const q=DEP.blocks;
     return tbl([...p0(q,'Width (middle dimension)'),
       row('Size factor v',`v = MIN(1, volume ÷ ${nf(q.vnom,0)} in³)`,'—'),
       row('Retention R','v ≥ '+q.va+' (zone A)',pc(q.ra)),row('','v ≥ '+q.vb+(q.ramp?' (zone B): linear from R_B at v = '+q.vb+' up to R_A at v = '+q.va:' (zone B)'),pc(q.rb)),row('',`v < ${q.vb} (zone C): linear to R_min at v = 0`,pc(q.rmin)),
-      row('Remnant',`thickness (smallest dimension) < ${q.remT}"`,$$(q.remV)),row('Scrap',`thickness < ${q.scrT}"`,$$(q.scrV)),
+      row('Remnant',[q.remW>0?`piece weight < ${nf(q.remW,0)} lb`:'',q.remT>0?`thickness (smallest dimension) < ${q.remT}"`:''].filter(Boolean).join(' or '),$$(q.remV)),
+      row('Scrap',[`thickness < ${q.scrT}"`,q.scrW>0?`piece weight < ${nf(q.scrW,0)} lb`:''].filter(Boolean).join(' or '),$$(q.scrV)),
       row('Minimum value (floor)','Offall value = MAX(floor, P0 × R)',$$(q.floor))]);}
   const q=kind==='r'?DEP.rods:DEP.rounds, nm=kind==='r'?'PRD-N':'PDF-N';
   const rows=[...p0(q,'OD'),
@@ -1310,18 +1317,35 @@ function depRulesHtml(kind){
     row('Minimum value (floor)','Offall value = MAX(floor, P0 × R)',$$(q.floor))];
   return tbl(rows);
 }
-function depBlock(dimsIn){                              // dimensions in inches (any order) → value $/lb; the explanation text is built only when read (it is costly and the solver calls this thousands of times)
-  const q=DEP.blocks, d=[...dimsIn].sort((x,y)=>x-y), t=d[0], W=d[1], vol=d[0]*d[1]*d[2], v=Math.min(1,vol/q.vnom), P0=p0Of(q.p0,W);
+/* Which tab values the Offall of a block: the ISO tab when the selected Material from Trading belongs to the "ISO Blocks" price group, otherwise PFR */
+function blockModel(){try{const m=matSrc('BL');return DEP.iso&&m&&m.grp==='ISO Blocks'?'ISO':'PFR'}catch(e){return 'PFR'}}
+const blkTab=()=>blockModel();
+function isoGrade(){                                    // grade of the selected material (its name carries it, e.g. '11" x 20" x 40" IGS-743'); unknown → first row of the grade table ("ISO", the default)
+  const q=DEP.iso, nm=String((matSrc('BL')||{}).name||'').toUpperCase();
+  for(let i=1;i<q.grades.length;i++) if(nm.includes(q.grades[i][0].toUpperCase())) return q.grades[i];
+  return q.grades[0];
+}
+function depBlock(dimsIn,kg){                           // dimensions in inches (any order), weight in kg (optional) → value $/lb; the explanation text is built only when read (it is costly and the solver calls this thousands of times)
+  if(blockModel()==='ISO') return depIso(dimsIn,kg);
+  const q=DEP.blocks, d=[...dimsIn].sort((x,y)=>x-y), t=d[0], W=d[1], vol=d[0]*d[1]*d[2], v=Math.min(1,vol/q.vnom), P0=p0Of(q.p0,W), wl=kg>0?kg*LB2KG:null;   // piece weight in lb
   const dim=()=>`${nf(d[0],1)} × ${nf(d[1],1)} × ${nf(d[2],1)}"`;
-  if(r6(t)<q.scrT) return {v:q.scrV,P0,cls:'Scrap',get txt(){return `PFR · ${dim()} · thickness ${nf(t,2)}" < ${q.scrT}" → Scrap`}};
-  if(r6(t)<q.remT) return {v:q.remV,P0,cls:'Remnant',get txt(){return `PFR · ${dim()} · thickness ${nf(t,2)}" < ${q.remT}" → Remnant`}};
+  if(r6(t)<q.scrT||(q.scrW>0&&wl!=null&&r6(wl)<q.scrW)) return {v:q.scrV,P0,cls:'Scrap',get txt(){return `PFR · ${dim()} · ${r6(t)<q.scrT?'thickness '+nf(t,2)+'" < '+q.scrT+'"':'weight '+nf(wl,1)+' lb < '+q.scrW+' lb'} → Scrap`}};
+  if((q.remT>0&&r6(t)<q.remT)||(q.remW>0&&wl!=null&&r6(wl)<q.remW)) return {v:q.remV,P0,cls:'Remnant',get txt(){return `PFR · ${dim()} · ${q.remW>0&&wl!=null&&r6(wl)<q.remW?'weight '+nf(wl,1)+' lb < '+q.remW+' lb':'thickness '+nf(t,2)+'" < '+q.remT+'"'} → Remnant`}};
   const g=retention(v,q.va,q.vb,q.ra,q.rb,q.rmin,q.ramp);
   return {v:Math.max(q.floor,P0*g.R),P0,cls:'Offall',get txt(){return `PFR · ${dim()} · W ${nf(W,1)}" → P0 $ ${nf(PP(P0*LB2KG),2)} · size ${nf(v*100,0)}% of ${nf(q.vnom,0)} in³ (zone ${g.z}, R ${nf(g.R*100,1)}%)`}};
 }
-const MD_CACHE=new Map();   // the solver asks for the same Offall sizes over and over: memoize (DEP never changes while the page is open)
-function matchDev(sizeMm){
-  const key=sizeMm[0]+'|'+sizeMm[1]+'|'+sizeMm[2], hit=MD_CACHE.get(key); if(hit)return hit;
-  const g=depBlock([sizeMm[0]/IN,sizeMm[1]/IN,sizeMm[2]/IN]);
+function depIso(dimsIn,kg){                             // ISO tab: P0 by grade, scrap / remnant values are shares of P0, piece weight rules
+  const q=DEP.iso, d=[...dimsIn].sort((x,y)=>x-y), t=d[0], vol=d[0]*d[1]*d[2], v=Math.min(1,vol/q.vnom), gr=isoGrade(), P0=gr[1], wl=kg>0?kg*LB2KG:null;
+  const dim=()=>`${nf(d[0],1)} × ${nf(d[1],1)} × ${nf(d[2],1)}"`, pre=()=>`ISO · ${dim()} · grade ${gr[0]} → P0 $ ${nf(PP(P0*LB2KG),2)}`;
+  if(r6(t)<q.scrT||(wl!=null&&r6(wl)<q.scrW)) return {v:P0*q.scrV,P0,cls:'Scrap',get txt(){return `${pre()} · ${r6(t)<q.scrT?'thickness '+nf(t,2)+'" < '+q.scrT+'"':'weight '+nf(wl,1)+' lb < '+q.scrW+' lb'} → Scrap (${nf(q.scrV*100,0)}% of P0)`}};
+  if(wl!=null&&r6(wl)<q.remW) return {v:P0*q.remV,P0,cls:'Remnant',get txt(){return `${pre()} · weight ${nf(wl,1)} lb < ${q.remW} lb → Remnant (${nf(q.remV*100,0)}% of P0)`}};
+  const g=retention(v,q.va,q.vb,q.ra,q.rb,q.rmin,q.ramp);       // a new Offall has no age: the non-aged R_A is used
+  return {v:Math.max(q.floor,P0*g.R),P0,cls:'Offall',get txt(){return `${pre()} · size ${nf(v*100,0)}% of ${nf(q.vnom,0)} in³ (zone ${g.z}, R ${nf(g.R*100,1)}%)`}};
+}
+const MD_CACHE=new Map();   // the solver asks for the same Offall sizes over and over: memoize (the key carries the model, the grade and the weight)
+function matchDev(sizeMm,kg){
+  const mdl=blockModel(), key=mdl+(mdl==='ISO'?isoGrade()[0]:'')+'|'+sizeMm[0]+'|'+sizeMm[1]+'|'+sizeMm[2]+'|'+(kg>0?kg.toFixed(3):''), hit=MD_CACHE.get(key); if(hit)return hit;
+  const g=depBlock([sizeMm[0]/IN,sizeMm[1]/IN,sizeMm[2]/IN],kg);
   const m={dev:depOf(g.P0,g.v),v:g.v*LB2KG,P:g.P0*LB2KG,cls:g.cls,get info(){return `${g.txt} → ${usd(g.v*LB2KG)}`}};
   if(MD_CACHE.size>20000)MD_CACHE.clear(); MD_CACHE.set(key,m); return m;
 }
@@ -1385,7 +1409,7 @@ function solveCore(N,D,P,A,Q){
           const list=offalls(N,v,order).concat(slots.map(o=>({...o}))).map(o=>{
             const empty=o.size.some(s=>s<1);
             const vol=empty?0:o.size[0]*o.size[1]*o.size[2]/1e9;
-            let m=empty?null:matchDev(o.size); if(!empty&&elOn('BL'))m=Object.assign({v:0,P:0,cls:''},m||{},{dev:1,na:false,info:'Electrode: the Offall is 100% devalued'});
+            let m=empty?null:matchDev(o.size,vol*D); if(!empty&&elOn('BL'))m=Object.assign({v:0,P:0,cls:''},m||{},{dev:1,na:false,info:'Electrode: the Offall is 100% devalued'});
             return {...o,empty,vol,kg:vol*D,m,dev:m?m.dev:0};
           });
           const loss=list.reduce((s,o)=>s+o.dev*o.kg,0);
@@ -1736,7 +1760,7 @@ function render(){
       <tfoot><tr><td>Total</td><td></td><td class="r num">${Wu(totKg,1)}</td><td>${DEV$?'Total amount devalued':'Weighted depreciated weight'}</td><td class="r"><span class="pill ${classOf(totKg?lossKg/totKg:0)}">${pct(totKg?lossKg/totKg:0)}</span></td><td class="r num">${DV(lossKg,'BL')}</td></tr></tfoot>
     </table></div>
     <details><summary>How the depreciation is found</summary>
-      <p class="note">Spreadsheet ${DEP_FILE}, tab "PFR". The Offall's 3 dimensions are sorted; the middle one is the width W (it selects the reference price P0) and the volume gives the size factor v = volume ÷ nominal block volume. Value ($/${MUl()}) = P0 × R(v), where R depends on v (zones A, B, C). Pieces thinner than the remnant / scrap thickness take the fixed Remnant / Scrap value. Depreciation = 1 − value ÷ P0 (P0 of the PFR tab, not the price of the material selected in Costing).</p>
+      ${blockModel()==='ISO'?`<p class="note">Spreadsheet ${DEP_FILE}, tab "ISO" (the selected material belongs to the ISO Blocks price group). The Offall's 3 dimensions are sorted; the grade of the material (${esc2(isoGrade()[0])}) selects the reference price P0 and the volume gives the size factor v = volume ÷ nominal block volume. Value ($/${MUl()}) = P0 × R(v), where R depends on v (zones A, B, C). Pieces lighter than the remnant weight take ${nf(DEP.iso.remV*100,0)}% of P0; pieces thinner than ${DEP.iso.scrT}" or lighter than ${nf(DEP.iso.scrW,0)} lb are Scrap (${nf(DEP.iso.scrV*100,0)}% of P0). Depreciation = 1 − value ÷ P0 (P0 of the ISO tab, not the price of the material selected in Costing).</p>`:`<p class="note">Spreadsheet ${DEP_FILE}, tab "PFR". The Offall's 3 dimensions are sorted; the middle one is the width W (it selects the reference price P0) and the volume gives the size factor v = volume ÷ nominal block volume. Value ($/${MUl()}) = P0 × R(v), where R depends on v (zones A, B, C). Pieces lighter than the remnant weight${DEP.blocks.remT>0?' (or thinner than the remnant thickness)':''} take the fixed Remnant value; pieces lighter than the scrap weight or thinner than the scrap thickness take the Scrap value. Depreciation = 1 − value ÷ P0 (P0 of the PFR tab, not the price of the material selected in Costing).</p>`}
       ${depRulesHtml('b')}
     </details>
   </section>
@@ -4036,6 +4060,10 @@ platBoot();
     }
     throw new Error(label + ': parameter not found (' + re + ')');
   }
+  function findOpt(ws, re, col, dflt) {           // optional parameter: default when the label is absent (older workbooks)
+    for (let r = 1; r <= 80; r++) { const t = norm(cell(ws, r, 1)); if (t && re.test(t)) { const v = num(cell(ws, r, col)); if (v == null) throw new Error('the value next to "' + t + '" must be a number'); return v; } }
+    return dflt;
+  }
   function p0Table(ws, re, label) {
     let hr = 0;
     for (let r = 1; r <= 40 && !hr; r++) if (re.test(norm(cell(ws, r, 1)))) hr = r;
@@ -4079,16 +4107,50 @@ platBoot();
       p0: p0Table(ws, /^Width from/i, name), vnom: g(/^Nominal block volume/i),
       ra: unit01(g(/^A\s*[–-]/, 3), name + ' R_A'), rb: unit01(g(/^B\s*[–-]/, 3), name + ' R_B'), rmin: unit01(g(/^C\s*[–-]/, 3), name + ' R_min'),
       va: g(/^V_A/i), vb: g(/^V_B/i), floor: g(/^Floor/i), bulk: g(/^Bulk plate/i),
-      ramp: ramp(ws, name), remT: g(/REMNANT \(in\)/i), remV: g(/^Remnant value/i), scrT: g(/SCRAP \(in\)/i), scrV: g(/^Scrap value/i),
+      ramp: ramp(ws, name), remT: r9(findOpt(ws, /REMNANT \(in\)/i, 2, 0)), remW: r9(findOpt(ws, /^Piece weight below which a piece is REMNANT/i, 2, 0)),
+      remV: g(/^Remnant value/i), scrT: g(/SCRAP \(in\)/i), scrW: r9(findOpt(ws, /^Piece weight below which a piece is SCRAP/i, 2, 0)), scrV: g(/^Scrap value/i),
     };
     if (!(p.vnom > 0)) throw new Error(name + ': nominal volume must be positive');
     if (!(p.vb > 0 && p.vb < p.va && p.va <= 1)) throw new Error(name + ': need 0 < V_B < V_A ≤ 1');
-    if (!(p.scrT < p.remT)) throw new Error(name + ': the scrap threshold must be lower than the remnant threshold');
+    if (p.remT > 0 && !(p.scrT < p.remT)) throw new Error(name + ': the scrap thickness must be lower than the remnant thickness');
+    if (p.remW > 0 && !(p.scrW < p.remW)) throw new Error(name + ': the scrap weight must be lower than the remnant weight');
+    if (!(p.remT > 0 || p.remW > 0)) throw new Error(name + ': no remnant rule found (thickness "REMNANT (in)" or piece weight "REMNANT (lb)")');
+    return p;
+  }
+  /* v7: ISO sheet (blocks of isostatic graphite). P0 comes from a GRADE table (text keys), remnant / scrap values are shares of P0. */
+  function gradeTable(ws) {
+    let hr = 0;
+    for (let r = 1; r <= 40 && !hr; r++) if (/^Grade$/i.test(norm(cell(ws, r, 1))) && /^P0/i.test(norm(cell(ws, r, 2)))) hr = r;
+    if (!hr) throw new Error('ISO: reference price table by grade not found');
+    const out = [];
+    for (let r = hr + 1; r <= hr + 40; r++) {
+      const g = norm(cell(ws, r, 1)); if (!g) break;
+      const p = num(cell(ws, r, 2));
+      if (p == null || p < 0) throw new Error('ISO row ' + r + ': P0 must be a number');
+      out.push([g, r9(p)]);
+    }
+    if (!out.length || !/^ISO$/i.test(out[0][0])) throw new Error('ISO: the first grade row must be "ISO" (the default price)');
+    return out;
+  }
+  function isoSheet(wb) {
+    const name = 'ISO', ws = sheet(wb, name), g = (re, col) => r9(findNum(ws, re, col || 2, name));
+    const p = {
+      grades: gradeTable(ws), vnom: g(/^Nominal block volume/i),
+      ra: unit01(g(/^A\s*[–-]/, 3), name + ' R_A'), rb: unit01(g(/^B\s*[–-]/, 3), name + ' R_B'), rmin: unit01(g(/^C\s*[–-]/, 3), name + ' R_min'),
+      va: g(/^V_A/i), vb: g(/^V_B/i), floor: g(/^Floor/i), ageDays: g(/^Age threshold/i), raAged: unit01(g(/^R_A if aged/i), name + ' R_A aged'),
+      ramp: ramp(ws, name), remW: g(/^Piece weight below which a piece is REMNANT/i), remV: unit01(g(/^Remnant value/i), name + ' remnant value'),
+      scrT: g(/^Thickness below which a piece is SCRAP/i), scrW: g(/^Piece weight below which a piece is SCRAP/i), scrV: unit01(g(/^Scrap value/i), name + ' scrap value'),
+    };
+    if (!(p.vnom > 0)) throw new Error(name + ': nominal volume must be positive');
+    if (!(p.vb > 0 && p.vb < p.va && p.va <= 1)) throw new Error(name + ': need 0 < V_B < V_A ≤ 1');
+    if (!(p.scrW < p.remW)) throw new Error(name + ': the scrap weight must be lower than the remnant weight');
     return p;
   }
   function devaluation(wb, srcName) {
     const out = { source: srcName || 'Depreciation workbook', version: 6, blocks: blockSheet(wb), rods: lenSheet(wb, 'PRD-N'), rounds: lenSheet(wb, 'PDF-N') };
     if ([out.blocks, out.rods, out.rounds].some(q => q.ramp == null)) { out.version = 5; [out.blocks, out.rods, out.rounds].forEach(q => { if (q.ramp == null) q.ramp = 0; }); }
+    if (wb.getWorksheet('ISO')) { out.iso = isoSheet(wb); if (out.iso.ramp == null) out.iso.ramp = 0; out.version = 7; }   // v7 = piece-weight remnant / scrap rules + ISO sheet
+    else if (out.blocks.remW > 0 || out.blocks.scrW > 0) out.version = 7;
     return out;
   }
 
@@ -4193,10 +4255,10 @@ platBoot();
 (function(){
   const KINDS=[
     {k:'prices',label:'Machining price list',hint:'"2026 Master Price List" sheet · prices of Blocks, Rods and Rounds',need:['prices_blocks','prices_rods','prices_rounds']},
-    {k:'devaluation',label:'Depreciation workbook',hint:'PFR (blocks), PRD-N (rods) and PDF-N (rounds) sheets · depreciation model',need:['devaluation']},
+    {k:'devaluation',label:'Depreciation workbook',hint:'PFR (blocks), ISO (ISO blocks), PRD-N (rods) and PDF-N (rounds) sheets · depreciation model',need:['devaluation']},
     {k:'parma',label:'Parma M Aged Report',hint:'"Data" sheet · stock for the Material Digger',need:['parma_stock']}];
   const NAMES={prices_blocks:'block prices',prices_rods:'rod prices',prices_rounds:'round prices',parma_stock:'Parma stock lines'};
-  const cnt=(k,d)=>k==='devaluation'?('PFR · PRD-N · PDF-N parameters (model v'+d.version+')'):k==='parma_stock'?d.rows.length+' stock lines':d.length+' '+NAMES[k];
+  const cnt=(k,d)=>k==='devaluation'?('PFR · '+(d.iso?'ISO · ':'')+'PRD-N · PDF-N parameters (model v'+d.version+')'):k==='parma_stock'?d.rows.length+' stock lines':d.length+' '+NAMES[k];
   const size=(k,d)=>k==='devaluation'?(d.blocks.p0.length+d.rods.p0.length+d.rounds.p0.length):k==='parma_stock'?d.rows.length:d.length;
   const E=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const parsed={};            // dataset key -> data

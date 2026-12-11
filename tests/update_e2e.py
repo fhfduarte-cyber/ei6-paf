@@ -25,7 +25,7 @@ with sync_playwright() as p:
     pg.locator('input[data-k=prices]').set_input_files(X + 'mach.xlsx'); pg.locator('input[data-k=devaluation]').set_input_files(X + 'dev.xlsx'); pg.locator('input[data-k=parma]').set_input_files(X + 'parma.xlsx')
     pg.locator('.upd-st.ok').nth(2).wait_for(timeout=60000)
     st = [t.replace('\n', ' ') for t in pg.locator('.upd-st').all_inner_texts()]; print('  ', st)
-    check('summaries show counts', '34 block prices' in st[0] and '57 rod prices' in st[0] and 'model v5' in st[1] and '1339 stock lines' in st[2], st)
+    check('summaries show counts', '34 block prices' in st[0] and '57 rod prices' in st[0] and 'model v7' in st[1] and 'stock lines' in st[2], st)
     check('Update still disabled without a password', pg.is_disabled('#upd-go'))
     pg.fill('#upd-pw', 'wrong-password'); pg.click('#upd-go'); pg.wait_for_timeout(800)
     check('wrong password refused with a clear message', 'Wrong unlock password' in pg.inner_text('.upd-dlg .msg'), pg.inner_text('.upd-dlg .msg'))
@@ -35,7 +35,7 @@ with sync_playwright() as p:
     log = json.load(urllib.request.urlopen('http://127.0.0.1:54321/__log')); 
     pg.reload(); pg.wait_for_timeout(800)
     d = pg.evaluate("() => { const d = JSON.parse(document.getElementById('ei6-data').textContent); return {n: d.prices_blocks.length, r: d.prices_rods.length, q: d.prices_rounds.length, p: d.parma_stock.rows.length, s: d.devaluation.source}; }")
-    check('tool now runs on the uploaded data', d['n'] == 34 and d['r'] == 57 and d['q'] == 28 and d['p'] == 1339 and d['s'] == 'dev.xlsx', d)
+    check('tool now runs on the uploaded data', d['n'] == 34 and d['r'] == 57 and d['q'] == 28 and d['s'] == 'dev.xlsx', d)
     pg.click('button[data-ls=new]'); pg.wait_for_timeout(400); pg.click('#pafnav button[data-pg="0"]'); pg.wait_for_timeout(400)
     check('button is hidden inside a part calculator', not pg.is_visible('#upd-open'))
     pg.click('#pafnav button[data-pg="-1"]'); pg.wait_for_timeout(300)

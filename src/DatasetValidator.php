@@ -85,7 +85,8 @@ final class DatasetValidator
         return $out;
     }
 
-    private const DEP_BLOCK = ['vnom', 'ra', 'rb', 'rmin', 'va', 'vb', 'floor', 'bulk', 'remT', 'remV', 'scrT', 'scrV'];
+    private const DEP_BLOCK = ['vnom', 'ra', 'rb', 'rmin', 'va', 'vb', 'floor', 'bulk', 'remV', 'scrT', 'scrV'];
+    private const DEP_BLOCK_OPT = ['remT', 'remW', 'scrW'];   // thickness / piece-weight rules: absent in older workbooks → 0
     private const DEP_LEN = ['lnom', 'ra', 'rb', 'rmin', 'xa', 'xb', 'floor', 'ageDays', 'raAged', 'remL', 'remV', 'scrL', 'scrV', 'w'];
 
     private static function devaluation(string $k, mixed $data): array
@@ -94,20 +95,61 @@ final class DatasetValidator
             self::bad($k, 'object expected');
         }
         $ver = $data['version'] ?? null;
-        if ($ver !== 5 && $ver !== 6) {
-            self::bad($k, 'depreciation model version 5 or 6 expected (sheets PFR, PRD-N, PDF-N)');
+        if ($ver !== 5 && $ver !== 6 && $ver !== 7) {
+            self::bad($k, 'depreciation model version 5, 6 or 7 expected (sheets PFR, PRD-N, PDF-N, ISO)');
         }
         $src = self::s($data['source'] ?? 'Depreciation workbook', $k, 'source', 200);
-        return [
+        $out = [
             'source' => $src,
             'version' => $ver,
-            'blocks' => self::depParams($k, $data['blocks'] ?? null, 'blocks', self::DEP_BLOCK),
+            'blocks' => self::depParams($k, $data['blocks'] ?? null, 'blocks', self::DEP_BLOCK, self::DEP_BLOCK_OPT),
             'rods' => self::depParams($k, $data['rods'] ?? null, 'rods', self::DEP_LEN),
             'rounds' => self::depParams($k, $data['rounds'] ?? null, 'rounds', self::DEP_LEN),
         ];
+        $b = $out['blocks'];
+        if (!($b['remT'] > 0 || $b['remW'] > 0)) {
+            self::bad($k, 'blocks: a remnant rule is required (thickness remT or piece weight remW)');
+        }
+        if (isset($data['iso'])) {
+            $out['iso'] = self::isoParams($k, $data['iso']);
+        } elseif ($ver === 7 && $b['remW'] <= 0) {
+            self::bad($k, 'version 7 needs the ISO sheet or the piece-weight rules of the PFR sheet');
+        }
+        return $out;
     }
 
-    private static function depParams(string $k, mixed $v, string $what, array $fields): array
+    /** ISO sheet (v7): price by grade (text keys), remnant / scrap values are shares (0..1) of P0. */
+    private static function isoParams(string $k, mixed $v): array
+    {
+        if (!is_array($v) || array_is_list($v)) {
+            self::bad($k, 'iso: object expected');
+        }
+        $out = [];
+        foreach (['vnom', 'ra', 'rb', 'rmin', 'va', 'vb', 'floor', 'ageDays', 'raAged', 'remW', 'remV', 'scrT', 'scrW', 'scrV'] as $f) {
+            $out[$f] = self::n($v[$f] ?? null, $k, "iso $f", 0, 1e7);
+        }
+        foreach (['ra', 'rb', 'rmin', 'raAged', 'remV', 'scrV'] as $f) {
+            if ($out[$f] > 1) {
+                self::bad($k, "iso $f must be between 0 and 1");
+            }
+        }
+        $rows = self::lst($v['grades'] ?? null, $k, 'iso grades', 1, 60);
+        $g = [];
+        foreach ($rows as $r) {
+            if (!is_array($r) || !array_is_list($r) || count($r) !== 2) {
+                self::bad($k, 'iso grade row must be [grade, price]');
+            }
+            $g[] = [self::s($r[0], $k, 'iso grade', 40), self::n($r[1], $k, 'iso grade price', 0, 1000)];
+        }
+        if (strcasecmp($g[0][0], 'ISO') !== 0) {
+            self::bad($k, 'iso: the first grade must be "ISO" (default price)');
+        }
+        $out['grades'] = $g;
+        $out['ramp'] = ((int) ($v['ramp'] ?? 0)) === 1 ? 1 : 0;
+        return $out;
+    }
+
+    private static function depParams(string $k, mixed $v, string $what, array $fields, array $optional = []): array
     {
         if (!is_array($v) || array_is_list($v)) {
             self::bad($k, "$what: object expected");
@@ -115,6 +157,9 @@ final class DatasetValidator
         $out = [];
         foreach ($fields as $f) {
             $out[$f] = self::n($v[$f] ?? null, $k, "$what $f", 0, 1e7);
+        }
+        foreach ($optional as $f) {
+            $out[$f] = self::n($v[$f] ?? 0, $k, "$what $f", 0, 1e7);
         }
         $rows = self::lst($v['p0'] ?? null, $k, "$what p0", 1, 30);
         $p0 = [];

@@ -35,6 +35,10 @@
     }
     throw new Error(label + ': parameter not found (' + re + ')');
   }
+  function findOpt(ws, re, col, dflt) {           // optional parameter: default when the label is absent (older workbooks)
+    for (let r = 1; r <= 80; r++) { const t = norm(cell(ws, r, 1)); if (t && re.test(t)) { const v = num(cell(ws, r, col)); if (v == null) throw new Error('the value next to "' + t + '" must be a number'); return v; } }
+    return dflt;
+  }
   function p0Table(ws, re, label) {
     let hr = 0;
     for (let r = 1; r <= 40 && !hr; r++) if (re.test(norm(cell(ws, r, 1)))) hr = r;
@@ -78,16 +82,50 @@
       p0: p0Table(ws, /^Width from/i, name), vnom: g(/^Nominal block volume/i),
       ra: unit01(g(/^A\s*[–-]/, 3), name + ' R_A'), rb: unit01(g(/^B\s*[–-]/, 3), name + ' R_B'), rmin: unit01(g(/^C\s*[–-]/, 3), name + ' R_min'),
       va: g(/^V_A/i), vb: g(/^V_B/i), floor: g(/^Floor/i), bulk: g(/^Bulk plate/i),
-      ramp: ramp(ws, name), remT: g(/REMNANT \(in\)/i), remV: g(/^Remnant value/i), scrT: g(/SCRAP \(in\)/i), scrV: g(/^Scrap value/i),
+      ramp: ramp(ws, name), remT: r9(findOpt(ws, /REMNANT \(in\)/i, 2, 0)), remW: r9(findOpt(ws, /^Piece weight below which a piece is REMNANT/i, 2, 0)),
+      remV: g(/^Remnant value/i), scrT: g(/SCRAP \(in\)/i), scrW: r9(findOpt(ws, /^Piece weight below which a piece is SCRAP/i, 2, 0)), scrV: g(/^Scrap value/i),
     };
     if (!(p.vnom > 0)) throw new Error(name + ': nominal volume must be positive');
     if (!(p.vb > 0 && p.vb < p.va && p.va <= 1)) throw new Error(name + ': need 0 < V_B < V_A ≤ 1');
-    if (!(p.scrT < p.remT)) throw new Error(name + ': the scrap threshold must be lower than the remnant threshold');
+    if (p.remT > 0 && !(p.scrT < p.remT)) throw new Error(name + ': the scrap thickness must be lower than the remnant thickness');
+    if (p.remW > 0 && !(p.scrW < p.remW)) throw new Error(name + ': the scrap weight must be lower than the remnant weight');
+    if (!(p.remT > 0 || p.remW > 0)) throw new Error(name + ': no remnant rule found (thickness "REMNANT (in)" or piece weight "REMNANT (lb)")');
+    return p;
+  }
+  /* v7: ISO sheet (blocks of isostatic graphite). P0 comes from a GRADE table (text keys), remnant / scrap values are shares of P0. */
+  function gradeTable(ws) {
+    let hr = 0;
+    for (let r = 1; r <= 40 && !hr; r++) if (/^Grade$/i.test(norm(cell(ws, r, 1))) && /^P0/i.test(norm(cell(ws, r, 2)))) hr = r;
+    if (!hr) throw new Error('ISO: reference price table by grade not found');
+    const out = [];
+    for (let r = hr + 1; r <= hr + 40; r++) {
+      const g = norm(cell(ws, r, 1)); if (!g) break;
+      const p = num(cell(ws, r, 2));
+      if (p == null || p < 0) throw new Error('ISO row ' + r + ': P0 must be a number');
+      out.push([g, r9(p)]);
+    }
+    if (!out.length || !/^ISO$/i.test(out[0][0])) throw new Error('ISO: the first grade row must be "ISO" (the default price)');
+    return out;
+  }
+  function isoSheet(wb) {
+    const name = 'ISO', ws = sheet(wb, name), g = (re, col) => r9(findNum(ws, re, col || 2, name));
+    const p = {
+      grades: gradeTable(ws), vnom: g(/^Nominal block volume/i),
+      ra: unit01(g(/^A\s*[–-]/, 3), name + ' R_A'), rb: unit01(g(/^B\s*[–-]/, 3), name + ' R_B'), rmin: unit01(g(/^C\s*[–-]/, 3), name + ' R_min'),
+      va: g(/^V_A/i), vb: g(/^V_B/i), floor: g(/^Floor/i), ageDays: g(/^Age threshold/i), raAged: unit01(g(/^R_A if aged/i), name + ' R_A aged'),
+      ramp: ramp(ws, name), remW: g(/^Piece weight below which a piece is REMNANT/i), remV: unit01(g(/^Remnant value/i), name + ' remnant value'),
+      scrT: g(/^Thickness below which a piece is SCRAP/i), scrW: g(/^Piece weight below which a piece is SCRAP/i), scrV: unit01(g(/^Scrap value/i), name + ' scrap value'),
+    };
+    if (!(p.vnom > 0)) throw new Error(name + ': nominal volume must be positive');
+    if (!(p.vb > 0 && p.vb < p.va && p.va <= 1)) throw new Error(name + ': need 0 < V_B < V_A ≤ 1');
+    if (!(p.scrW < p.remW)) throw new Error(name + ': the scrap weight must be lower than the remnant weight');
     return p;
   }
   function devaluation(wb, srcName) {
     const out = { source: srcName || 'Depreciation workbook', version: 6, blocks: blockSheet(wb), rods: lenSheet(wb, 'PRD-N'), rounds: lenSheet(wb, 'PDF-N') };
     if ([out.blocks, out.rods, out.rounds].some(q => q.ramp == null)) { out.version = 5; [out.blocks, out.rods, out.rounds].forEach(q => { if (q.ramp == null) q.ramp = 0; }); }
+    if (wb.getWorksheet('ISO')) { out.iso = isoSheet(wb); if (out.iso.ramp == null) out.iso.ramp = 0; out.version = 7; }   // v7 = piece-weight remnant / scrap rules + ISO sheet
+    else if (out.blocks.remW > 0 || out.blocks.scrW > 0) out.version = 7;
     return out;
   }
 
