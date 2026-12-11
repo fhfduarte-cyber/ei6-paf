@@ -983,8 +983,8 @@ function lotApplied(cat){
 /* Price per kg used by the costing: the Material cost list item, or (when the user confirms it) the Unit Cost of the Digger lot loaded as Feedstock. */
 /* How the material price is set: 'feed' (Unit Cost of the Digger lot / average of the combined Feedstock), 'list' (Material from Trading list price), 'lb' (price per lb typed), 'pc' (final price per piece typed). */
 function psMode(cat){
-  const m=manSt(cat); if(m.on)return 'pc'; if(m.pl)return 'lb'; if(mfAvg(cat)!=null)return m.ls?'list':'feed';
-  const r=lotApplied(cat), pk=r&&lotPerKg(cat,r); return DG.lot[cat]&&pk&&isFinite(pk.perKg)?'feed':'list';
+  const m=manSt(cat); if(m.on)return 'pc'; if(m.pl)return 'lb'; if(mfAvg(cat)!=null)return m.fs?'feed':'list';
+  const r=lotApplied(cat), pk=r&&lotPerKg(cat,r); return DG.lot[cat]&&pk&&isFinite(pk.perKg)?'feed':'list';   // Material from Trading is the standard; Feedstock price only when chosen
 }
 function priceMat(cat){
   const m=matSrc(cat), st=manSt(cat);
@@ -1000,11 +1000,11 @@ function priceSrcUI(cat){
     const HW={feed:`Calculated weight of the Feedstock × the Unit Cost of the lot (a combination: each lot at its own Unit Cost, averaged).`,list:`Calculated weight of the Feedstock × the $/${u} of the Material from Trading list. With a combination, the weight and cutting arrangement of the Digger lots are kept and priced at this $/${u}.`,lb:`Calculated weight of the Feedstock × the $/${u} you type. Also works with a combination (weight and arrangement of the lots).`,pc:`The $/pc you type is the final material cost of the piece; the weight does not change the cost.`};
   const row=(v,label,title,extra,dis)=>`<label title="${title}"><input type="radio" name="${nm}" value="${v}" ${mode===v?'checked':''} ${dis?'disabled':''}>${label}${extra||''}</label>`;
   const open=!!(DG.psh&&DG.psh[cat]), names={feed:'Feedstock price',list:'Material from Trading price',lb:'Manual price per '+u,pc:'Manual final price per piece'};
-  const help=`<button type="button" class="psinfo" data-cat="${cat}" aria-expanded="${open}" title="How each option is calculated">${open?'Hide explanation':'How is it calculated?'}</button>${open?`<div class="pshow">${Object.keys(HW).map(k=>`<p ${k===mode?'class="cur"':''}><b>${names[k]}:</b> ${HW[k]}</p>`).join('')}</div>`:''}`;
+  const help=`<button type="button" class="psinfo" data-cat="${cat}" aria-expanded="${open}" title="How each option is calculated">${open?'Hide explanation':'How is it calculated?'}</button>${open?`<div class="pshow">${['list','feed','lb','pc'].map(k=>`<p ${k===mode?'class="cur"':''}><b>${names[k]}:</b> ${HW[k]}</p>`).join('')}</div>`:''}`;
   const note=m.on?`<p class="note manote">${manPc(cat)==null?'Enter the manual material cost per piece.':'Manual piece cost: $ '+nf(manPc(cat),2)+' /pc replaces the calculated Piece cost'+(m.note?' ('+esc(m.note)+')':'')+'. Yield, cuts and depreciation are not recalculated from it.'}</p>`:mode==='lb'&&!isFinite(parseFloat(m.pv))?`<p class="note manote">Enter the price per ${u}; until then the Material from Trading price is used.</p>`:'';
   return `<div class="psrc" role="radiogroup" aria-label="Material price comes from"><span class="pstl">Material price from</span>${help}
-    ${row('feed','Feedstock price · '+feedTxt,'Unit Cost of the Material Digger lot (or the combined Feedstock) loaded in the Feedstock, converted to $/'+u,'',!(okLot||comb))}
     ${row('list','Material from Trading price · $ '+nf(PP(L.kg),2)+'/'+u,'Price list item selected above','',false)}
+    ${row('feed','Feedstock price · '+feedTxt,'Unit Cost of the Material Digger lot (or the combined Feedstock) loaded in the Feedstock, converted to $/'+u,'',!(okLot||comb))}
     ${row('lb','Manual price per '+u+' · ','Type the price per '+u+' to use','<span class="manin"><input type="number" min="0" step="any" data-man="pv" data-cat="'+cat+'" value="'+esc(m.pv)+'" placeholder="0.00" aria-label="Manual price per '+u+'"> $/'+u+'</span>',false)}
     ${row('pc','Manual final price per piece · ','Use your own material cost per piece instead of the calculated one','<span class="manin"><input type="number" min="0" step="any" data-man="v" data-cat="'+cat+'" value="'+esc(m.v)+'" placeholder="0.00" aria-label="Manual material piece cost"> $/pc</span>',false)}
   </div>${note}${!m.on&&comb?`<p class="note manote">Piece cost: $ ${nf(mfAvg(cat),2)} /pc, average of the combined Feedstock (each lot at its own Unit Cost, with yield, cuts and depreciation).</p>`:''}`;
@@ -1094,7 +1094,7 @@ function dgApplyCombo(cat){
   if(!MULTIF_ON||!L.length)return;
   if(L.reduce((t,x)=>t+x.n,0)!==Q){dgComboMsg(cat,'Cover all '+Q+' pcs before using the combination as the Feedstock.');return}
   dgPin(cat); DG.mf=DG.mf||{}; DG.mfKey=DG.mfKey||{};
-  DG.mf[cat]=L.map(x=>({i:x.i,n:x.n,lot:DIGGER_DATA[x.i][3]})); DG.mfKey[cat]=mfSig(cat); DG.lot[cat]=false; DG.applied=null;
+  DG.mf[cat]=L.map(x=>({i:x.i,n:x.n,lot:DIGGER_DATA[x.i][3]})); DG.mfKey[cat]=mfSig(cat); DG.lot[cat]=false; manSt(cat).fs=false; DG.applied=null;
   ({BL:render,RD:rRender,RN:qRender})[cat]();
   const fs=$('dg-'+cat).previousElementSibling; if(fs){fs.classList.remove('dg-done');void fs.offsetWidth;fs.classList.add('dg-done')}
   cbDirty();
@@ -1193,7 +1193,14 @@ document.addEventListener('input',e=>{ if(!e.isTrusted&&!e.commit)return; const 
   const cat=Object.keys(DG_TAB).find(k=>DG_TAB[k]===root.id); if(cat){ if(DG.adoptC)DG.adoptC[cat]=0; if(DG.adoptM)DG.adoptM[cat]=0 } if(cat&&[...root.querySelectorAll('aside.side > section.card')].indexOf(fs)===(cat==='BL'?2:1)){DG.pin[cat]=null; if(DG.mf)DG.mf[cat]=null} },true);
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.psinfo'); if(!b)return; const cat=b.dataset.cat; DG.psh=DG.psh||{}; DG.psh[cat]=!DG.psh[cat]; ({BL:render,RD:rRender,RN:qRender})[cat]()});
 document.addEventListener('change',e=>{const t=e.target; if(!t||!t.name||!t.name.startsWith('psrc-'))return;
-  const cat=t.name.slice(5), m=manSt(cat), v=t.value; m.on=v==='pc'; m.pl=v==='lb'; m.ls=v==='list'; if(v==='pc'){m.note=m.note&&m.v!==m.cv?'':m.note} DG.lot[cat]=v==='feed'; ({BL:render,RD:rRender,RN:qRender})[cat]();});
+  const cat=t.name.slice(5), m=manSt(cat), v=t.value; m.on=v==='pc'; m.pl=v==='lb'; m.ls=v==='list'; m.fs=v==='feed'; if(v==='pc'){m.note=m.note&&m.v!==m.cv?'':m.note} DG.lot[cat]=v==='feed'; ({BL:render,RD:rRender,RN:qRender})[cat]();});
+/* Lots already used as Feedstock by the OTHER parts of the PAF (applied lot or combined Feedstock saved in their snapshot): not offered again for this part. */
+function lotsUsedElsewhere(cat){
+  const s=new Set(); try{ (PAF.parts||[]).forEach((pt,j)=>{ if(j===PAF.live||!pt||!pt.snap||!pt.snap.DG)return; const d=pt.snap.DG;
+    const a=d.applied; if(a&&a.cat===cat&&!a.mat&&a.i!=null&&DIGGER_DATA[a.i])s.add(DIGGER_DATA[a.i][3]);
+    const L=d.mf&&d.mf[cat]; if(Array.isArray(L))L.forEach(x=>{if(x&&x.lot)s.add(x.lot)}) }) }catch(e){}
+  return s;
+}
 function dgUpdate(cat,spec){
   const box=$('dg-'+cat+'-body'); if(!box)return; mfBanner(cat); elBanner(cat);
   if(spec&&DG.pin[cat]){ if(DG.pin[cat].key===dgDemKey(cat))spec=DG.pin[cat].spec; else DG.pin[cat]=null }
@@ -1210,9 +1217,10 @@ function dgUpdate(cat,spec){
   }
   const fams=[...new Set(DIGGER_DATA.filter(r=>r[1]===cat||(cat==='RD'&&r[1]==='EL')||(cat==='BL'&&r[1]==='EL')||(r[1]==='CL'&&r[4].toUpperCase().startsWith(cat))).map(r=>r[4]))].sort();
   if(DG.fam[cat]&&!fams.includes(DG.fam[cat]))DG.fam[cat]='';
-  const best=[[],[]];
+  const best=[[],[]], usedO=lotsUsedElsewhere(cat);
   DIGGER_DATA.forEach(r=>{
     if(DG.fam[cat]&&r[4]!==DG.fam[cat])return;
+    if(usedO.has(r[3]))return;   // already used as Feedstock by another part of this PAF
     const v=dgFit(cat,spec,r); if(v!=null)best[r[0]].push({r,v,i:DIGGER_DATA.indexOf(r)});
   });
   DG.age=DG.age||{}; const hasAge=DIGGER_DATA.some(r=>r[8]>0);   // Offall only: filter by time in stock (Aging Period of the report)
@@ -2796,7 +2804,7 @@ function dgApply(cat,i){
     else{dgSet(pre+'D',d[0]);dgSet(pre+'L',d[1])}
   }
   {const pre=cat==='RD'?'r':'q', ids=cat==='BL'?['nW','nH','nL']:c==='CL'?[pre+'D1',pre+'L1',pre+'D2',pre+'L2']:[pre+'D',pre+'L'];
-   if(cat==='BL'?(c==='BL'||c==='EL'):true)DG.applied={cat,i,ids,vals:ids.map(id=>gv(id)),...(elInfo?{el:elInfo}:{})}; DG.lot[cat]=false; ({BL:render,RD:rRender,RN:qRender})[cat]()}
+   if(cat==='BL'?(c==='BL'||c==='EL'):true)DG.applied={cat,i,ids,vals:ids.map(id=>gv(id)),...(elInfo?{el:elInfo}:{})}; DG.lot[cat]=false; manSt(cat).fs=false; ({BL:render,RD:rRender,RN:qRender})[cat]()}
   const fs=$('dg-'+cat).previousElementSibling; if(fs){fs.classList.remove('dg-done');void fs.offsetWidth;fs.classList.add('dg-done')}
 }
 document.querySelectorAll('.dg').forEach(card=>{
@@ -3873,11 +3881,7 @@ let scT=0; const scSoon=()=>{if(!$('sc-delta'))return;clearTimeout(scT);scT=setT
 document.addEventListener('input',scSoon);document.addEventListener('change',scSoon);
 /* changes that do not fire input/change (Digger drag & drop, Combination, material cards, double-click) also refresh the comparison and mark the PAF as edited */
 (function(){const _r=window.render; if(typeof _r==='function')window.render=function(){const x=_r.apply(this,arguments);scSoon();return x}})();
-/* Production simulates the use of a Digger lot: once a lot is dropped on the Feedstock, its Unit Cost becomes the price source of the scenario (the user would otherwise still be costing with the price list) */
-document.addEventListener('drop',e=>{
-  if(PAF.mode!=='prod'||roNow())return; const fs=e.target.closest&&e.target.closest('.fs-drop'); if(!fs)return;
-  const card=fs.nextElementSibling; const cat=card&&card.id?card.id.replace('dg-',''):''; if(!cat)return;
-  setTimeout(()=>{try{const a=DG.applied; if(a&&a.cat===cat&&!a.mat&&a.i!=null&&typeof lotApplied==='function'&&lotApplied(cat)){DG.lot[cat]=true;({BL:render,RD:rRender,RN:qRender})[cat]();scSoon();markDirty()}}catch(err){}},60)},false);
+/* Material from Trading stays the standard price source, also when a Digger lot is dropped on the Feedstock (Feedstock price is chosen by the user). */
 /* Combination "Clear" does nothing visible while a combined Feedstock is active: tell the user what to do first */
 document.addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('.dgclr'); if(!b)return;
