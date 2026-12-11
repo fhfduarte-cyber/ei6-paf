@@ -51,13 +51,21 @@
     return out;
   }
   const unit01 = (v, label) => { if (v < 0 || v > 1) throw new Error(label + ': must be between 0 and 1'); return r9(v); };
+  /* v6: "Decay between plateaus" (1 = R falls linearly between the plateaus, 0 = steps). A workbook without it (v5) keeps the steps. */
+  function ramp(ws, name) {
+    for (let r = 1; r <= 80; r++) {
+      const t = norm(cell(ws, r, 1));
+      if (t && /^Decay between plateaus/i.test(t)) { const v = num(cell(ws, r, 2)); if (v == null) throw new Error(name + ': the value next to "' + t + '" must be 0 or 1'); return v === 1 ? 1 : 0; }
+    }
+    return null;
+  }
   function lenSheet(wb, name) {
     const ws = sheet(wb, name), g = (re, col) => r9(findNum(ws, re, col || 2, name));
     const p = {
       p0: p0Table(ws, /^OD from/i, name), lnom: g(/^Nominal length/i),
       ra: unit01(g(/^A\s*[–-]/, 3), name + ' R_A'), rb: unit01(g(/^B\s*[–-]/, 3), name + ' R_B'), rmin: unit01(g(/^C\s*[–-]/, 3), name + ' R_min'),
       xa: g(/^X_A/i), xb: g(/^X_B/i), floor: g(/^Floor/i), ageDays: g(/^Age threshold/i), raAged: unit01(g(/^R_A if aged/i), name + ' R_A aged'),
-      remL: g(/REMNANT \(in\)/i), remV: g(/^Remnant value/i), scrL: g(/SCRAP \(in\)/i), scrV: g(/^Scrap value/i), w: unit01(g(/^Weight of the SMALLER/i), name + ' collar weight'),
+      ramp: ramp(ws, name), remL: g(/REMNANT \(in\)/i), remV: g(/^Remnant value/i), scrL: g(/SCRAP \(in\)/i), scrV: g(/^Scrap value/i), w: unit01(g(/^Weight of the SMALLER/i), name + ' collar weight'),
     };
     if (!(p.lnom > 0)) throw new Error(name + ': nominal length must be positive');
     if (!(p.xb > 0 && p.xb < p.xa && p.xa <= 1)) throw new Error(name + ': need 0 < X_B < X_A ≤ 1');
@@ -70,7 +78,7 @@
       p0: p0Table(ws, /^Width from/i, name), vnom: g(/^Nominal block volume/i),
       ra: unit01(g(/^A\s*[–-]/, 3), name + ' R_A'), rb: unit01(g(/^B\s*[–-]/, 3), name + ' R_B'), rmin: unit01(g(/^C\s*[–-]/, 3), name + ' R_min'),
       va: g(/^V_A/i), vb: g(/^V_B/i), floor: g(/^Floor/i), bulk: g(/^Bulk plate/i),
-      remT: g(/REMNANT \(in\)/i), remV: g(/^Remnant value/i), scrT: g(/SCRAP \(in\)/i), scrV: g(/^Scrap value/i),
+      ramp: ramp(ws, name), remT: g(/REMNANT \(in\)/i), remV: g(/^Remnant value/i), scrT: g(/SCRAP \(in\)/i), scrV: g(/^Scrap value/i),
     };
     if (!(p.vnom > 0)) throw new Error(name + ': nominal volume must be positive');
     if (!(p.vb > 0 && p.vb < p.va && p.va <= 1)) throw new Error(name + ': need 0 < V_B < V_A ≤ 1');
@@ -78,7 +86,9 @@
     return p;
   }
   function devaluation(wb, srcName) {
-    return { source: srcName || 'Depreciation workbook', version: 5, blocks: blockSheet(wb), rods: lenSheet(wb, 'PRD-N'), rounds: lenSheet(wb, 'PDF-N') };
+    const out = { source: srcName || 'Depreciation workbook', version: 6, blocks: blockSheet(wb), rods: lenSheet(wb, 'PRD-N'), rounds: lenSheet(wb, 'PDF-N') };
+    if ([out.blocks, out.rods, out.rounds].some(q => q.ramp == null)) { out.version = 5; [out.blocks, out.rods, out.rounds].forEach(q => { if (q.ramp == null) q.ramp = 0; }); }
+    return out;
   }
 
 

@@ -822,16 +822,16 @@ body.prod #modebar .mb-r>[data-act=save]::before{border-left-color:#6997AD}
 <script nonce="{{NONCE}}">
 /* Datasets and session come from the server (Supabase) */
 const __D=JSON.parse(document.getElementById("ei6-data").textContent), __U=JSON.parse(document.getElementById("ei6-user").textContent);
-/* ---------- Depreciation model (workbook Depreciation_model_proposal_v5.xlsx: sheets PFR = blocks, PRD-N = rods, PDF-N = rounds) ----------
+/* ---------- Depreciation model (workbook Depreciation_model_proposal_v6.xlsx: sheets PFR = blocks, PRD-N = rods, PDF-N = rounds) ----------
    Offall value ($/lb) = MAX(floor, P0 × R(x)); P0 = reference price of the sheet (by OD, or by width for blocks); R = retention by the size factor x (or v for blocks).
    Below the remnant / scrap thresholds the value is a fixed number from the sheet. Depreciation = 1 − value ÷ P0 (P0 of the sheet, not of the material selected in Costing). */
 const IN=25.4, LB2KG=2.20462, ROUND_MIN_OD=30;          // rounds with OD ≥ 30" follow PDF-N, smaller ones follow PRD-N
-const DEP_DEFAULT={"source":"Depreciation_model_proposal_v5.xlsx (built-in defaults)","version":5,"blocks":{"p0":[[0,2.95],[26,3.2],[40,3.55],[48,3.75]],"vnom":28800,"ra":0.68,"rb":0.5,"rmin":0.15,"va":0.6,"vb":0.04,"floor":0,"bulk":0.3,"remT":2,"remV":1,"scrT":1,"scrV":0},"rods":{"p0":[[0,3.4],[4.5,3.06],[14.5,2.9]],"lnom":72,"ra":0.7,"rb":0.52,"rmin":0.2,"xa":0.9,"xb":0.5,"floor":0,"ageDays":730,"raAged":0.7,"remL":12,"remV":1.25,"scrL":4,"scrV":0,"w":0.75},"rounds":{"p0":[[0,3],[28,3.25],[51,3.65],[58,4.45],[65,6]],"lnom":23,"ra":0.615,"rb":0.46,"rmin":0.23,"xa":0.9,"xb":0.5,"floor":0,"ageDays":730,"raAged":0.46,"remL":4,"remV":1,"scrL":1,"scrV":0,"w":0.75}};
-const DEP=(__D.devaluation&&__D.devaluation.version>=5)?__D.devaluation:DEP_DEFAULT;   // old data shape in the database → built-in defaults
+const DEP_DEFAULT={"source":"Depreciation_model_proposal_v6.xlsx (built-in defaults)","version":6,"blocks":{"p0":[[0,2.95],[26,3.2],[40,3.55],[48,3.75]],"vnom":28800,"ra":0.8,"rb":0.5,"rmin":0.15,"va":0.6,"vb":0.04,"floor":0,"bulk":0.3,"remT":2,"remV":1,"scrT":1,"scrV":0,"ramp":1},"rods":{"p0":[[0,3.4],[4.5,3.06],[14.5,2.9]],"lnom":72,"ra":0.7,"rb":0.52,"rmin":0.2,"xa":0.9,"xb":0.5,"floor":0,"ageDays":730,"raAged":0.7,"remL":12,"remV":1.25,"scrL":4,"scrV":0,"w":0.75,"ramp":1},"rounds":{"p0":[[0,3],[28,3.25],[51,3.65],[58,4.45],[65,6]],"lnom":23,"ra":0.615,"rb":0.46,"rmin":0.23,"xa":0.9,"xb":0.5,"floor":0,"ageDays":730,"raAged":0.46,"remL":4,"remV":1,"scrL":1,"scrV":0,"w":0.75,"ramp":1}};
+const DEP=(__D.devaluation&&__D.devaluation.version>=5)?__D.devaluation:DEP_DEFAULT, DEP_FILE='Depreciation_model_proposal_v'+(((__D.devaluation&&__D.devaluation.version>=5)?__D.devaluation:DEP_DEFAULT).version)+'.xlsx';   // old data shape in the database → built-in defaults
 const r6=x=>Math.round(x*1e6)/1e6;
 const depOf=(P,v)=>P>0?Math.max(0,Math.min(1,(P-v)/P)):0;
 const p0Of=(tbl,x)=>{let v=tbl[0][1];tbl.forEach(r=>{if(r6(x)>=r[0])v=r[1]});return v};
-const retention=(x,a,b,rA,rB,rMin)=>r6(x)>=a?{R:rA,z:'A'}:r6(x)>=b?{R:rB,z:'B'}:{R:rMin+(rB-rMin)*x/b,z:'C'};
+const retention=(x,a,b,rA,rB,rMin,ramp)=>r6(x)>=a?{R:rA,z:'A'}:r6(x)>=b?{R:ramp?rB+(rA-rB)*(x-b)/(a-b):rB,z:'B'}:{R:rMin+(rB-rMin)*x/b,z:'C'};
 /* Stock quantity ("Qty (EA)" of the price list, field q): blank / 0 = the product is not in stock. Items without q (older data) give no warning. */
 const noStock=m=>!!m&&typeof m.q==='number'&&!(m.q>0);
 const stockMsg=m=>noStock(m)?`<div class="sample" role="alert">Not in stock: "${m.name}" has no pieces available in the price list (Qty empty). Check availability and lead time before quoting.</div>`:'';
@@ -1298,13 +1298,13 @@ function depRulesHtml(kind){
   if(kind==='b'){const q=DEP.blocks;
     return tbl([...p0(q,'Width (middle dimension)'),
       row('Size factor v',`v = MIN(1, volume ÷ ${nf(q.vnom,0)} in³)`,'—'),
-      row('Retention R','v ≥ '+q.va+' (zone A)',pc(q.ra)),row('','v ≥ '+q.vb+' (zone B)',pc(q.rb)),row('',`v < ${q.vb} (zone C): linear to R_min at v = 0`,pc(q.rmin)),
+      row('Retention R','v ≥ '+q.va+' (zone A)',pc(q.ra)),row('','v ≥ '+q.vb+(q.ramp?' (zone B): linear from R_B at v = '+q.vb+' up to R_A at v = '+q.va:' (zone B)'),pc(q.rb)),row('',`v < ${q.vb} (zone C): linear to R_min at v = 0`,pc(q.rmin)),
       row('Remnant',`thickness (smallest dimension) < ${q.remT}"`,$$(q.remV)),row('Scrap',`thickness < ${q.scrT}"`,$$(q.scrV)),
       row('Minimum value (floor)','Offall value = MAX(floor, P0 × R)',$$(q.floor))]);}
   const q=kind==='r'?DEP.rods:DEP.rounds, nm=kind==='r'?'PRD-N':'PDF-N';
   const rows=[...p0(q,'OD'),
     row('Length factor x',`x = MIN(1, L ÷ ${q.lnom}")  (collar: L small OD + L large OD)`,'—'),
-    row('Retention R','x ≥ '+q.xa+' (zone A)',pc(q.ra)),row('','x ≥ '+q.xb+' (zone B)',pc(q.rb)),row('',`x < ${q.xb} (zone C): linear to R_min at x = 0`,pc(q.rmin)),
+    row('Retention R','x ≥ '+q.xa+' (zone A)',pc(q.ra)),row('','x ≥ '+q.xb+(q.ramp?' (zone B): linear from R_B at x = '+q.xb+' up to R_A at x = '+q.xa:' (zone B)'),pc(q.rb)),row('',`x < ${q.xb} (zone C): linear to R_min at x = 0`,pc(q.rmin)),
     row('Remnant',`L < ${q.remL}"`,$$(q.remV)),row('Scrap',`L < ${q.scrL}"`,$$(q.scrV)),
     row('Collar P0',`${pc(q.w)} × P0(smaller OD) + ${pc(1-q.w)} × P0(larger OD)`,'—'),
     row('Minimum value (floor)','Offall value = MAX(floor, P0 × R)',$$(q.floor))];
@@ -1315,7 +1315,7 @@ function depBlock(dimsIn){                              // dimensions in inches 
   const dim=()=>`${nf(d[0],1)} × ${nf(d[1],1)} × ${nf(d[2],1)}"`;
   if(r6(t)<q.scrT) return {v:q.scrV,P0,cls:'Scrap',get txt(){return `PFR · ${dim()} · thickness ${nf(t,2)}" < ${q.scrT}" → Scrap`}};
   if(r6(t)<q.remT) return {v:q.remV,P0,cls:'Remnant',get txt(){return `PFR · ${dim()} · thickness ${nf(t,2)}" < ${q.remT}" → Remnant`}};
-  const g=retention(v,q.va,q.vb,q.ra,q.rb,q.rmin);
+  const g=retention(v,q.va,q.vb,q.ra,q.rb,q.rmin,q.ramp);
   return {v:Math.max(q.floor,P0*g.R),P0,cls:'Offall',get txt(){return `PFR · ${dim()} · W ${nf(W,1)}" → P0 $ ${nf(PP(P0*LB2KG),2)} · size ${nf(v*100,0)}% of ${nf(q.vnom,0)} in³ (zone ${g.z}, R ${nf(g.R*100,1)}%)`}};
 }
 const MD_CACHE=new Map();   // the solver asks for the same Offall sizes over and over: memoize (DEP never changes while the page is open)
@@ -1736,7 +1736,7 @@ function render(){
       <tfoot><tr><td>Total</td><td></td><td class="r num">${Wu(totKg,1)}</td><td>${DEV$?'Total amount devalued':'Weighted depreciated weight'}</td><td class="r"><span class="pill ${classOf(totKg?lossKg/totKg:0)}">${pct(totKg?lossKg/totKg:0)}</span></td><td class="r num">${DV(lossKg,'BL')}</td></tr></tfoot>
     </table></div>
     <details><summary>How the depreciation is found</summary>
-      <p class="note">Spreadsheet Depreciation_model_proposal_v5.xlsx, tab "PFR". The Offall's 3 dimensions are sorted; the middle one is the width W (it selects the reference price P0) and the volume gives the size factor v = volume ÷ nominal block volume. Value ($/${MUl()}) = P0 × R(v), where R depends on v (zones A, B, C). Pieces thinner than the remnant / scrap thickness take the fixed Remnant / Scrap value. Depreciation = 1 − value ÷ P0 (P0 of the PFR tab, not the price of the material selected in Costing).</p>
+      <p class="note">Spreadsheet ${DEP_FILE}, tab "PFR". The Offall's 3 dimensions are sorted; the middle one is the width W (it selects the reference price P0) and the volume gives the size factor v = volume ÷ nominal block volume. Value ($/${MUl()}) = P0 × R(v), where R depends on v (zones A, B, C). Pieces thinner than the remnant / scrap thickness take the fixed Remnant / Scrap value. Depreciation = 1 − value ÷ P0 (P0 of the PFR tab, not the price of the material selected in Costing).</p>
       ${depRulesHtml('b')}
     </details>
   </section>
@@ -1961,7 +1961,7 @@ function depLen(p,od,L,od2,L2){
   const x=Math.min(1,leff/p.lnom), shape=collar?`Collar ø${nf(od,2)}" × ${nf(L,1)}" + ø${nf(od2,2)}" × ${nf(L2,1)}" (L total ${nf(leff,1)}")`:`ø${nf(od,2)}" × ${nf(L,1)}"`;
   if(r6(leff)<p.scrL) return {v:p.scrV,P0,cls:'Scrap',txt:`${shape} · L ${nf(leff,1)}" < ${p.scrL}" → Scrap`};
   if(r6(leff)<p.remL) return {v:p.remV,P0,cls:'Remnant',txt:`${shape} · L ${nf(leff,1)}" < ${p.remL}" → Remnant`};
-  const g=retention(x,p.xa,p.xb,p.ra,p.rb,p.rmin);
+  const g=retention(x,p.xa,p.xb,p.ra,p.rb,p.rmin,p.ramp);
   return {v:Math.max(p.floor,P0*g.R),P0,cls:'Offall',txt:`${shape} · P0 $ ${nf(PP(P0*LB2KG),2)} · length ${nf(x*100,0)}% of ${p.lnom}" (zone ${g.z}, R ${nf(g.R*100,1)}%)`};
 }
 /* Offall of the Rods / Rounds tab. forceRods: the Rods tab always uses PRD-N; the Rounds tab uses PDF-N from OD 30" up and PRD-N below. */
@@ -2228,7 +2228,7 @@ function rRender(){
   <section class="card">
     <header style="flex-wrap:wrap"><h2>Devaluation</h2><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-left:auto;justify-content:flex-end">${devSeg('r')}<span class="tag">Tab PRD-N</span></span></header>
     ${off&&off.m&&off.m.na?'<div class="body"><div class="sample">'+off.m.info+'. No depreciation rule applies: the Offall shows no depreciation and the cost does not add depreciated weight.</div></div>':''}
-    <div class="body"><p class="note" style="margin:0">Spreadsheet Depreciation_model_proposal_v5.xlsx, tab "PRD-N". Value ($/${MUl()}) = P0(OD) × R(x), x = MIN(1, L ÷ ${DEP.rods.lnom}"). R is ${nf(DEP.rods.ra*100,1)}% for x ≥ ${DEP.rods.xa}, ${nf(DEP.rods.rb*100,1)}% for x ≥ ${DEP.rods.xb} and falls linearly to ${nf(DEP.rods.rmin*100,1)}% below that. Pieces shorter than ${DEP.rods.remL}" are Remnant (fixed value) and shorter than ${DEP.rods.scrL}" are Scrap. Collar: P0 is a blend of the two ODs and L is the total length. Depreciation = 1 − value ÷ P0 (P0 of the tab, not the price of the material selected in Costing).</p></div>
+    <div class="body"><p class="note" style="margin:0">Spreadsheet ${DEP_FILE}, tab "PRD-N". Value ($/${MUl()}) = P0(OD) × R(x), x = MIN(1, L ÷ ${DEP.rods.lnom}"). R is ${nf(DEP.rods.ra*100,1)}% for x ≥ ${DEP.rods.xa}, ${nf(DEP.rods.rb*100,1)}% for x ≥ ${DEP.rods.xb} and falls linearly to ${nf(DEP.rods.rmin*100,1)}% below that. Pieces shorter than ${DEP.rods.remL}" are Remnant (fixed value) and shorter than ${DEP.rods.scrL}" are Scrap. Collar: P0 is a blend of the two ODs and L is the total length. Depreciation = 1 − value ÷ P0 (P0 of the tab, not the price of the material selected in Costing).</p></div>
     <details style="margin:6px 0 0"><summary>Rules used</summary>${depRulesHtml('r')}</details>
     ${off||r.ringX?`<div class="tablewrap"><table>
       <thead><tr><th>Block</th><th>Dimensions (${LUl()})</th><th class="r">Weight</th><th>Rule applied</th><th class="r">Depreciation</th><th class="r">${DVH()}</th></tr></thead>
@@ -2426,7 +2426,7 @@ function qRender(){
   <section class="card">
     <header style="flex-wrap:wrap"><h2>Devaluation</h2><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-left:auto;justify-content:flex-end">${devSeg('q')}<span class="tag">Tabs PDF-N / PRD-N</span></span></header>
     ${naMsg?`<div class="body"><div class="sample">${naMsg}. No depreciation rule applies: the Offall shows no depreciation and the cost does not add its depreciated weight.</div></div>`:''}
-    <div class="body"><p class="note" style="margin:0">Spreadsheet Depreciation_model_proposal_v5.xlsx. Offall with OD ≥ ${ROUND_MIN_OD}" uses tab "PDF-N" (rounds); smaller OD uses tab "PRD-N" (rods). Value ($/${MUl()}) = P0(OD) × R(x), x = MIN(1, L ÷ nominal length) (PDF-N ${DEP.rounds.lnom}", PRD-N ${DEP.rods.lnom}"). Remnant / Scrap pieces (short L) take fixed values. Collar: P0 blends the two ODs and L is the total length; a tube core is valued as a plain round. Depreciation = 1 − value ÷ P0 (P0 of the tab, not the price of the material selected in Costing). New Offall: no age effect.</p></div>
+    <div class="body"><p class="note" style="margin:0">Spreadsheet ${DEP_FILE}. Offall with OD ≥ ${ROUND_MIN_OD}" uses tab "PDF-N" (rounds); smaller OD uses tab "PRD-N" (rods). Value ($/${MUl()}) = P0(OD) × R(x), x = MIN(1, L ÷ nominal length) (PDF-N ${DEP.rounds.lnom}", PRD-N ${DEP.rods.lnom}"). Remnant / Scrap pieces (short L) take fixed values. Collar: P0 blends the two ODs and L is the total length; a tube core is valued as a plain round. Depreciation = 1 − value ÷ P0 (P0 of the tab, not the price of the material selected in Costing). New Offall: no age effect.</p></div>
     <details style="margin:6px 0 0"><summary>PDF-N rules (OD ≥ ${ROUND_MIN_OD}")</summary>${depRulesHtml('q')}</details>
     <details style="margin:6px 0 0"><summary>PRD-N rules (OD &lt; ${ROUND_MIN_OD}")</summary>${depRulesHtml('r')}</details>
     ${offs.length||r.ringX?`<div class="tablewrap"><table>
@@ -3193,6 +3193,8 @@ function snapClean(o,k){
 }
 function snapPut(S0_){
   const S=snapClean(jclone(S0_));
+  /* The server returns an empty {} as [] (PHP): a list would silently lose everything hung on it by the next JSON copy (the combined Feedstock, manual prices, machine choices), so empty lists become objects again. */
+  { const OB=x=>Array.isArray(x)?(x.length?x:undefined):x; S.MCH=OB(S.MCH)||{}; S.OM=OB(S.OM)||{}; S.XC=OB(S.XC)||{}; S.DG=S.DG||{}; ['fam','env','lot','man','mf','mfKey','combo','ckey'].forEach(k=>{S.DG[k]=OB(S.DG[k])}); }
   Object.entries(S.v).forEach(([id,val])=>{const el=$(id);if(!el)return;
     if(el.type==='checkbox')el.checked=!!val; else if(UK[id])el.dataset.base=(val&&val.b!=null)?val.b:''; else el.value=val});
   if(S.v.bStrat===undefined&&$('bStrat'))$('bStrat').value='offall';
@@ -4050,13 +4052,21 @@ platBoot();
     return out;
   }
   const unit01 = (v, label) => { if (v < 0 || v > 1) throw new Error(label + ': must be between 0 and 1'); return r9(v); };
+  /* v6: "Decay between plateaus" (1 = R falls linearly between the plateaus, 0 = steps). A workbook without it (v5) keeps the steps. */
+  function ramp(ws, name) {
+    for (let r = 1; r <= 80; r++) {
+      const t = norm(cell(ws, r, 1));
+      if (t && /^Decay between plateaus/i.test(t)) { const v = num(cell(ws, r, 2)); if (v == null) throw new Error(name + ': the value next to "' + t + '" must be 0 or 1'); return v === 1 ? 1 : 0; }
+    }
+    return null;
+  }
   function lenSheet(wb, name) {
     const ws = sheet(wb, name), g = (re, col) => r9(findNum(ws, re, col || 2, name));
     const p = {
       p0: p0Table(ws, /^OD from/i, name), lnom: g(/^Nominal length/i),
       ra: unit01(g(/^A\s*[–-]/, 3), name + ' R_A'), rb: unit01(g(/^B\s*[–-]/, 3), name + ' R_B'), rmin: unit01(g(/^C\s*[–-]/, 3), name + ' R_min'),
       xa: g(/^X_A/i), xb: g(/^X_B/i), floor: g(/^Floor/i), ageDays: g(/^Age threshold/i), raAged: unit01(g(/^R_A if aged/i), name + ' R_A aged'),
-      remL: g(/REMNANT \(in\)/i), remV: g(/^Remnant value/i), scrL: g(/SCRAP \(in\)/i), scrV: g(/^Scrap value/i), w: unit01(g(/^Weight of the SMALLER/i), name + ' collar weight'),
+      ramp: ramp(ws, name), remL: g(/REMNANT \(in\)/i), remV: g(/^Remnant value/i), scrL: g(/SCRAP \(in\)/i), scrV: g(/^Scrap value/i), w: unit01(g(/^Weight of the SMALLER/i), name + ' collar weight'),
     };
     if (!(p.lnom > 0)) throw new Error(name + ': nominal length must be positive');
     if (!(p.xb > 0 && p.xb < p.xa && p.xa <= 1)) throw new Error(name + ': need 0 < X_B < X_A ≤ 1');
@@ -4069,7 +4079,7 @@ platBoot();
       p0: p0Table(ws, /^Width from/i, name), vnom: g(/^Nominal block volume/i),
       ra: unit01(g(/^A\s*[–-]/, 3), name + ' R_A'), rb: unit01(g(/^B\s*[–-]/, 3), name + ' R_B'), rmin: unit01(g(/^C\s*[–-]/, 3), name + ' R_min'),
       va: g(/^V_A/i), vb: g(/^V_B/i), floor: g(/^Floor/i), bulk: g(/^Bulk plate/i),
-      remT: g(/REMNANT \(in\)/i), remV: g(/^Remnant value/i), scrT: g(/SCRAP \(in\)/i), scrV: g(/^Scrap value/i),
+      ramp: ramp(ws, name), remT: g(/REMNANT \(in\)/i), remV: g(/^Remnant value/i), scrT: g(/SCRAP \(in\)/i), scrV: g(/^Scrap value/i),
     };
     if (!(p.vnom > 0)) throw new Error(name + ': nominal volume must be positive');
     if (!(p.vb > 0 && p.vb < p.va && p.va <= 1)) throw new Error(name + ': need 0 < V_B < V_A ≤ 1');
@@ -4077,7 +4087,9 @@ platBoot();
     return p;
   }
   function devaluation(wb, srcName) {
-    return { source: srcName || 'Depreciation workbook', version: 5, blocks: blockSheet(wb), rods: lenSheet(wb, 'PRD-N'), rounds: lenSheet(wb, 'PDF-N') };
+    const out = { source: srcName || 'Depreciation workbook', version: 6, blocks: blockSheet(wb), rods: lenSheet(wb, 'PRD-N'), rounds: lenSheet(wb, 'PDF-N') };
+    if ([out.blocks, out.rods, out.rounds].some(q => q.ramp == null)) { out.version = 5; [out.blocks, out.rods, out.rounds].forEach(q => { if (q.ramp == null) q.ramp = 0; }); }
+    return out;
   }
 
 

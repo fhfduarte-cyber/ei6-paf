@@ -93,13 +93,14 @@ final class DatasetValidator
         if (!is_array($data) || array_is_list($data)) {
             self::bad($k, 'object expected');
         }
-        if (($data['version'] ?? null) !== 5) {
-            self::bad($k, 'depreciation model version 5 expected (sheets PFR, PRD-N, PDF-N)');
+        $ver = $data['version'] ?? null;
+        if ($ver !== 5 && $ver !== 6) {
+            self::bad($k, 'depreciation model version 5 or 6 expected (sheets PFR, PRD-N, PDF-N)');
         }
         $src = self::s($data['source'] ?? 'Depreciation workbook', $k, 'source', 200);
         return [
             'source' => $src,
-            'version' => 5,
+            'version' => $ver,
             'blocks' => self::depParams($k, $data['blocks'] ?? null, 'blocks', self::DEP_BLOCK),
             'rods' => self::depParams($k, $data['rods'] ?? null, 'rods', self::DEP_LEN),
             'rounds' => self::depParams($k, $data['rounds'] ?? null, 'rounds', self::DEP_LEN),
@@ -130,6 +131,7 @@ final class DatasetValidator
             $p0[] = [$a, self::n($r[1], $k, "$what p0 price", 0, 1000)];
         }
         $out['p0'] = $p0;
+        $out['ramp'] = ((int) ($v['ramp'] ?? 0)) === 1 ? 1 : 0;   // v6: linear decay between the plateaus (1) or steps (0)
         foreach (['ra', 'rb', 'rmin'] as $f) {
             if ($out[$f] > 1) {
                 self::bad($k, "$what $f must be between 0 and 1");
