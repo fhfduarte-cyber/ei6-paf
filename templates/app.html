@@ -326,7 +326,7 @@ select{background:var(--surface-2);color:var(--fg);border:1px solid var(--line-s
 .mch .act button.add{border-color:var(--brand);color:var(--brand);font-weight:700}
 .mch .act button:hover{background:var(--brand-soft)}
 .mch .sub{font-size:11px;color:var(--fg-muted);margin:0}
-.psrc{display:flex;flex-direction:column;gap:3px;margin:8px 0 2px;padding:8px 10px;border:1px solid var(--brand);border-radius:var(--radius);background:var(--brand-soft);font-size:12px}.psrc .pstl{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-muted)}.psrc label{display:flex;align-items:center;gap:6px;cursor:pointer}.psrc input{accent-color:var(--brand)}.psrc label:has(input:disabled){opacity:.55;cursor:default}.psrc .manin{display:inline-flex;align-items:center;gap:4px;color:var(--fg-muted)}.psrc .manin input{width:90px}.psrc{position:relative}.psrc .psinfo{align-self:flex-start;border:0;background:none;padding:0;font-size:11px;color:var(--brand);text-decoration:underline;cursor:pointer}.psrc .pshow{font-size:11px;line-height:1.35;color:var(--fg-muted);border-top:1px solid var(--brand);margin-top:4px;padding-top:4px}.psrc .pshow p{margin:2px 0}.psrc .pshow p.cur{color:var(--fg)}
+.psrc{display:flex;flex-direction:column;gap:3px;margin:8px 0 2px;padding:8px 10px;border:1px solid var(--brand);border-radius:var(--radius);background:var(--brand-soft);font-size:12px}.psrc .pstl{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-muted)}.psrc label{display:flex;align-items:center;gap:6px;cursor:pointer}.psrc input{accent-color:var(--brand)}.devedit{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}.devedit input{width:64px;text-align:right}.devedit.ovr input{border-color:var(--brand);font-weight:600}.devrst{border:0;background:none;color:var(--brand);cursor:pointer;font-size:13px;padding:0 2px}.psrc label:has(input:disabled){opacity:.55;cursor:default}.psrc .manin{display:inline-flex;align-items:center;gap:4px;color:var(--fg-muted)}.psrc .manin input{width:90px}.psrc{position:relative}.psrc .psinfo{align-self:flex-start;border:0;background:none;padding:0;font-size:11px;color:var(--brand);text-decoration:underline;cursor:pointer}.psrc .pshow{font-size:11px;line-height:1.35;color:var(--fg-muted);border-top:1px solid var(--brand);margin-top:4px;padding-top:4px}.psrc .pshow p{margin:2px 0}.psrc .pshow p.cur{color:var(--fg)}
 .calc-hint{position:fixed;right:14px;bottom:14px;z-index:900;background:var(--brand);color:var(--brand-ink);font-size:12px;padding:6px 12px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25)}.calc-hint[hidden]{display:none}input.dirty{border-color:var(--demand2)!important;box-shadow:0 0 0 2px var(--demand2-fill)}
 .matcard{display:block;margin:8px 0 2px;border:1px solid var(--line);border-left:3px solid var(--nominal,var(--brand));border-radius:var(--radius);padding:8px 10px;background:var(--surface-2);cursor:grab}
 .matcard:active{cursor:grabbing}.matcard.dragging{opacity:.45}
@@ -983,17 +983,24 @@ function lotApplied(cat){
 /* Price per kg used by the costing: the Material cost list item, or (when the user confirms it) the Unit Cost of the Digger lot loaded as Feedstock. */
 /* How the material price is set: 'feed' (Unit Cost of the Digger lot / average of the combined Feedstock), 'list' (Material from Trading list price), 'lb' (price per lb typed), 'pc' (final price per piece typed). */
 function psMode(cat){
-  const m=manSt(cat); if(m.on)return 'pc'; if(m.pl)return 'lb'; if(mfAvg(cat)!=null)return m.fs?'feed':'list';
+  const m=manSt(cat);
+  if(window.__PRODMODE===true){const r0=lotApplied(cat), pk0=r0&&lotPerKg(cat,r0); return mfAvg(cat)!=null||(pk0&&isFinite(pk0.perKg))?'feed':'list'}   // production: the real price of what is in the Feedstock, no choice
+  if(m.on)return 'pc'; if(m.pl)return 'lb'; if(mfAvg(cat)!=null)return m.fs?'feed':'list';
   const r=lotApplied(cat), pk=r&&lotPerKg(cat,r); return DG.lot[cat]&&pk&&isFinite(pk.perKg)?'feed':'list';   // Material from Trading is the standard; Feedstock price only when chosen
 }
 function priceMat(cat){
   const m=matSrc(cat), st=manSt(cat);
   if(psMode(cat)==='lb'){const v=parseFloat(st.pv); if(isFinite(v)&&v>=0)return Object.assign({},m,{kg:v/(UNIT.us?KG_LB:1),manualLb:true})}
-  if(!DG.lot[cat])return m;
+  if(!DG.lot[cat]&&window.__PRODMODE!==true)return m;
   const r=lotApplied(cat), pk=r&&lotPerKg(cat,r); if(!pk||!isFinite(pk.perKg))return m;
   return Object.assign({},m,{kg:pk.perKg,fromLot:r[3]});
 }
 function priceSrcUI(cat){
+  if(window.__PRODMODE===true){   // production: the real price of the Feedstock is used, nothing to choose
+    const r0=lotApplied(cat), pk0=r0&&lotPerKg(cat,r0), u0=MUl(), m0=matSrc(cat), comb0=mfAvg(cat)!=null;
+    const txt=comb0?`Combined Feedstock · average $ ${nf(mfAvg(cat),2)}/pc (each lot at its Unit Cost)`:(pk0&&isFinite(pk0.perKg))?`Digger lot ${esc2(r0[3])} · $ ${nf(PP(pk0.perKg),2)}/${u0} (Unit Cost)`:`Material from Trading · $ ${nf(PP(m0.kg),2)}/${u0}`;
+    return `<div class="psrc"><span class="pstl">Material price · production</span><span>${txt}</span></div>`;
+  }
   const m=manSt(cat), nm='psrc-'+cat, u=MUl(), mode=psMode(cat), L=matSrc(cat), r=lotApplied(cat), pk=r&&lotPerKg(cat,r), comb=mfAvg(cat)!=null, okLot=!!(pk&&isFinite(pk.perKg));
   const esc=x=>String(x==null?'':x).replace(/[&<>"'`]/g,c=>'&#'+c.charCodeAt(0)+';');
   const feedTxt=comb?`$ ${nf(mfAvg(cat),2)}/pc · average of the combined Feedstock`:okLot?`$ ${nf(PP(pk.perKg),2)}/${u} · Digger lot ${esc(r[3])}`:'drag a Digger lot into the Feedstock';
@@ -1042,7 +1049,7 @@ function dgCalc(cat,res){
 }
 /* ---- Manual piece cost: replaces the material piece cost ($/pc) of the calculator (e.g. the average of a Material Digger combination, which already includes yield, cutting sequence and depreciation) ---- */
 function manSt(cat){DG.man=DG.man||{}; return DG.man[cat]||(DG.man[cat]={on:false,v:'',note:'',pl:false,pv:''})}
-function manPc(cat){const m=manSt(cat),v=parseFloat(m.v); if(m.on&&isFinite(v)&&v>=0)return v; const md=psMode(cat); return md==='feed'||md==='pc'?mfAvg(cat):null}
+function manPc(cat){const m=manSt(cat),v=parseFloat(m.v); if(m.on&&isFinite(v)&&v>=0&&window.__PRODMODE!==true)return v; const md=psMode(cat); return md==='feed'||md==='pc'?mfAvg(cat):null}
 function manHTML(cat){return ''}
 function listBase(cat,fallback){const L=(window.__LISTB||{})[cat]; const b=isFinite(L)?L:fallback; return b*matSrc(cat).kg/priceMat(cat).kg}
 document.addEventListener('change',e=>{const t=e.target; if(!t||!t.dataset||!t.dataset.man)return; const cat=t.dataset.cat, m=manSt(cat);
@@ -1089,17 +1096,18 @@ function solveMulti(cat,I0,L){
 const mfOn=cat=>!!(MULTIF_ON&&DG.mf&&DG.mf[cat]&&DG.mf[cat].length);
 function mfAvg(cat){return mfOn(cat)&&DG.mfAvg&&isFinite(DG.mfAvg[cat])?DG.mfAvg[cat]:null}
 const lotsTxt=A=>A.lots.map(l=>`${DIGGER_DATA[l.i][3]} × ${l.n} pcs`).join(' · ');
+function fsReset(){FSEL.b=0;FSEL.r=0;FSEL.q=0}
 function dgApplyCombo(cat){
   const L=(DG.combo&&DG.combo[cat])||[], Q=(DG.qtot||{})[cat]||0;
   if(!MULTIF_ON||!L.length)return;
   if(L.reduce((t,x)=>t+x.n,0)!==Q){dgComboMsg(cat,'Cover all '+Q+' pcs before using the combination as the Feedstock.');return}
   dgPin(cat); DG.mf=DG.mf||{}; DG.mfKey=DG.mfKey||{};
-  DG.mf[cat]=L.map(x=>({i:x.i,n:x.n,lot:DIGGER_DATA[x.i][3]})); DG.mfKey[cat]=mfSig(cat); DG.lot[cat]=false; manSt(cat).fs=false; DG.applied=null;
+  DG.mf[cat]=L.map(x=>({i:x.i,n:x.n,lot:DIGGER_DATA[x.i][3]})); DG.mfKey[cat]=mfSig(cat); DG.lot[cat]=false; manSt(cat).fs=false; DG.applied=null; fsReset(); if(cat==='BL')state.sel=0;
   ({BL:render,RD:rRender,RN:qRender})[cat]();
   const fs=$('dg-'+cat).previousElementSibling; if(fs){fs.classList.remove('dg-done');void fs.offsetWidth;fs.classList.add('dg-done')}
   cbDirty();
 }
-function mfRevert(cat){ if(DG.mf)DG.mf[cat]=null; ({BL:render,RD:rRender,RN:qRender})[cat](); cbDirty() }
+function mfRevert(cat){ if(DG.mf)DG.mf[cat]=null; fsReset(); if(cat==='BL')state.sel=0; ({BL:render,RD:rRender,RN:qRender})[cat](); cbDirty() }
 function mfBanner(cat){
   const fs=$('dg-'+cat)&&$('dg-'+cat).previousElementSibling; if(!fs)return;
   fs.querySelectorAll('.mfban').forEach(x=>x.remove()); const on=mfOn(cat); fs.classList.toggle('mf-on',on); if(!on)return;
@@ -1351,6 +1359,32 @@ function depIso(dimsIn,kg){                             // ISO tab: P0 by grade,
   return {v:Math.max(q.floor,P0*g.R),P0,cls:'Offall',get txt(){return `${pre()} · size ${nf(v*100,0)}% of ${nf(q.vnom,0)} in³ (zone ${g.z}, R ${nf(g.R*100,1)}%)`}};
 }
 const MD_CACHE=new Map();   // the solver asks for the same Offall sizes over and over: memoize (the key carries the model, the grade and the weight)
+/* Production: the depreciation % of an Offall can be typed (most likely 100% for pieces returned to stock). Stored per Offall (its size / weight), applied after the rule. */
+function devOvGet(cat,key){const o=window.__DEVOV&&window.__DEVOV[cat]; const v=o&&o[key]; return typeof v==='number'?v:null}
+function devOvApply(cat,key,m){
+  if(window.__PRODMODE!==true||!m)return m; const ov=devOvGet(cat,key); if(ov==null)return m;
+  return {dev:ov,rule:m.dev,v:m.v,P:m.P,cls:m.cls,na:false,ovr:true,info:'Depreciation typed by the user: '+nf(ov*100,1)+'% (rule: '+nf((m.dev||0)*100,1)+'%)'};
+}
+/* Blocks: the cutting arrangement is chosen with the rule values; the typed % is applied afterwards to the Offall of the chosen arrangement (editing a % never re-shuffles the cut). */
+function devOvPost(r){
+  if(window.__PRODMODE!==true||!r||!window.__DEVOV||!window.__DEVOV.BL||!Object.keys(window.__DEVOV.BL).length)return;
+  const seen=new Set(), fix=x=>{ if(!x||seen.has(x))return; seen.add(x);
+    (x.opts||[]).forEach(op=>{ const L=op.fl||op.list||[];
+      L.forEach(o=>{ if(!o||o.empty||!o.size||o.ovDone)return; o.ovDone=true; const k=devKey('BL',o), ov=devOvGet('BL',k); o.rule=o.dev; if(ov!=null){o.dev=ov; if(o.m)o.m=devOvApply('BL',k,o.m)} });
+      op.floss=(op.fl||[]).reduce((t,o)=>t+(o.empty?0:o.dev*o.kg),0); });
+    if(x.agg&&x.agg.list)x.agg.list.forEach(e=>fix(e.r)); if(x.second)fix(x.second); };
+  fix(r);
+}
+function devKey(cat,o){return cat==='BL'?o.size[0]+'|'+o.size[1]+'|'+o.size[2]:'k'+(+o.kg).toFixed(4)}
+function devCell(cat,o,html){
+  if(window.__PRODMODE!==true)return html;
+  const k=devKey(cat,o), ov=devOvGet(cat,k), shown=Math.round(o.dev*1000)/10;
+  return `<span class="devedit${ov!=null?' ovr':''}"><input type="number" min="0" max="100" step="0.1" value="${shown}" data-dov="${cat}" data-dk="${esc2(k)}" aria-label="Depreciation % of this Offall" title="${ov!=null?'Typed by you (the rule gives '+nf((o.rule!=null?o.rule:(o.m&&o.m.rule!=null?o.m.rule:o.dev))*100,1)+'%)':'Rule value; type another % to override'}">%${ov!=null?`<button type="button" class="devrst" data-dov="${cat}" data-dk="${esc2(k)}" title="Back to the rule value" aria-label="Back to the rule value">↺</button>`:''}</span>`;
+}
+document.addEventListener('change',e=>{const t=e.target; if(!t||!t.dataset||!t.dataset.dov||t.tagName!=='INPUT')return; const cat=t.dataset.dov, k=t.dataset.dk;
+  window.__DEVOV=window.__DEVOV||{}; const O=(window.__DEVOV[cat]=window.__DEVOV[cat]||{}); const v=parseFloat(t.value);
+  if(isFinite(v)&&v>=0&&v<=100)O[k]=v/100; else delete O[k]; ({BL:render,RD:rRender,RN:qRender})[cat](); cbDirty()});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.devrst'); if(!b)return; const cat=b.dataset.dov; if(window.__DEVOV&&window.__DEVOV[cat])delete window.__DEVOV[cat][b.dataset.dk]; ({BL:render,RD:rRender,RN:qRender})[cat](); cbDirty()});
 function matchDev(sizeMm,kg){
   const mdl=blockModel(), key=mdl+(mdl==='ISO'?isoGrade()[0]:'')+'|'+sizeMm[0]+'|'+sizeMm[1]+'|'+sizeMm[2]+'|'+(kg>0?kg.toFixed(3):''), hit=MD_CACHE.get(key); if(hit)return hit;
   const g=depBlock([sizeMm[0]/IN,sizeMm[1]/IN,sizeMm[2]/IN],kg);
@@ -1696,7 +1730,7 @@ const classOf=d=>d<=0?'p-good':d<1?'p-warn':'p-bad';
 const pct=d=>nf(d*100,0)+'%';
 function render(){
   $('d2body').classList.toggle('muted',!(COMBINED_ON&&$('d2on').checked));$('d2body').closest('section').hidden=!(COMBINED_ON&&$('d2on').checked);
-  const main=$('main'); const kgOf=pieceWeight(); const r=solve(); state.res=r;
+  const main=$('main'); const kgOf=pieceWeight(); const r=solve(); devOvPost(r); state.res=r;
   if(r.error){main.innerHTML=`<div class="err" role="alert">${r.error}</div>`;dgUpdate('BL',null);stratCmp();return}
   if(state.sel>=r.opts.length)state.sel=0;
   const opt=r.opts[state.sel], I=r.I, fl=opt.fl, dual=!!r.second, cdual=dual&&!r.mix;
@@ -1763,7 +1797,7 @@ function render(){
         <td class="r num">${Lc(o.size[0],0)} × ${Lc(o.size[1],0)} × ${Lc(o.size[2],0)}</td>
         <td class="r num">${Wu(o.kg*bi.m,1)}</td>
         <td class="num">${o.slot?'Unused slot(s) in V\'\' · ':''}${o.m.info}</td>
-        <td class="r"><span class="pill ${classOf(o.dev)}">${pct(o.dev)}</span></td>
+        <td class="r">${devCell('BL',o,`<span class="pill ${classOf(o.dev)}">${pct(o.dev)}</span>`)}</td>
         <td class="r num">${DV(o.dev*o.kg*bi.m,'BL')}</td></tr>`).join('')).join(''):`<tr><td><b>Offall</b></td><td colspan="5" class="note">No leftover: the Feedstock dimension matches V'' in this cut.</td></tr>`}</tbody>
       <tfoot><tr><td>Total</td><td></td><td class="r num">${Wu(totKg,1)}</td><td>${DEV$?'Total amount devalued':'Weighted depreciated weight'}</td><td class="r"><span class="pill ${classOf(totKg?lossKg/totKg:0)}">${pct(totKg?lossKg/totKg:0)}</span></td><td class="r num">${DV(lossKg,'BL')}</td></tr></tfoot>
     </table></div>
@@ -2113,7 +2147,7 @@ function rSolveOne(I){
   if(off){
     off.kg=off.parts.reduce((s,p)=>s+cylKg(2*p.r,p.z1-p.z0,I.rho),0);
     off.vol=off.kg/I.rho;
-    let m=matchDevRod(off); if(elOn('RD'))m=Object.assign({v:0,P:0,cls:''},m||{},{dev:1,na:false,info:'Electrode: the Offall is 100% devalued'}); off.m=m; off.dev=m?m.dev:0;
+    let m=devOvApply('RD',devKey('RD',off),matchDevRod(off)); if(elOn('RD'))m=Object.assign({v:0,P:0,cls:''},m||{},{dev:1,na:false,info:'Electrode: the Offall is 100% devalued'}); off.m=m; off.dev=m?m.dev:0;
   }
   const pieceKg=tube?cylKg(I.od,Lpc,I.rho)-cylKg(I.id,Lpc,I.rho):cylKg(I.od,Lpc,I.rho);
   const finKg=(tube?cylKg(I.od,I.len,I.rho)-cylKg(I.id,I.len,I.rho):cylKg(I.od,I.len,I.rho))*I.Q;
@@ -2264,7 +2298,7 @@ function rRender(){
     <details style="margin:6px 0 0"><summary>Rules used</summary>${depRulesHtml('r')}</details>
     ${off||r.ringX?`<div class="tablewrap"><table>
       <thead><tr><th>Block</th><th>Dimensions (${LUl()})</th><th class="r">Weight</th><th>Rule applied</th><th class="r">Depreciation</th><th class="r">${DVH()}</th></tr></thead>
-      <tbody>${offItems.map((it,i)=>{const o=it.o,ok=oOk(o);return `<tr><td><b style="color:var(--off${it.c})">Offall ${i+1}${it.m>1?' ×'+it.m:''}</b></td><td class="num">${o.type==='collar'?`ø${Lc(o.d1,1)} × ${Lc(o.l1,1)} + ø${Lc(o.D2,1)} × ${Lc(o.l2,1)}${o.core?` + core ø${Lc(o.core.d,1)} × ${Lc(o.core.l,1)}`:''}`:`ø${Lc(o.D,1)} × ${Lc(o.L,1)}`}</td><td class="r num">${Wu(o.kg*it.m,1)}</td><td class="note">${o.m?o.m.info:'awaiting rules'}</td><td class="r num">${ok?pct(o.dev):'—'}</td><td class="r num">${ok?DV(o.dev*o.kg*it.m,'RD'):'—'}</td></tr>`}).join('')}${r.ringX?`<tr><td><b style="color:var(--demand2)">Excess stock</b></td><td class="num">${ringTxtAll(A,r)}</td><td class="r num">${Wu(ringKgX,1)}</td><td class="note">100% machined away${multi?' · all '+A.N+' pcs':''}</td><td class="r num">${pct(1)}</td><td class="r num">${DV(ringKgX,'RD')}</td></tr>`:''}</tbody>
+      <tbody>${offItems.map((it,i)=>{const o=it.o,ok=oOk(o);return `<tr><td><b style="color:var(--off${it.c})">Offall ${i+1}${it.m>1?' ×'+it.m:''}</b></td><td class="num">${o.type==='collar'?`ø${Lc(o.d1,1)} × ${Lc(o.l1,1)} + ø${Lc(o.D2,1)} × ${Lc(o.l2,1)}${o.core?` + core ø${Lc(o.core.d,1)} × ${Lc(o.core.l,1)}`:''}`:`ø${Lc(o.D,1)} × ${Lc(o.L,1)}`}</td><td class="r num">${Wu(o.kg*it.m,1)}</td><td class="note">${o.m?o.m.info:'awaiting rules'}</td><td class="r num">${ok?devCell('RD',o,pct(o.dev)):'—'}</td><td class="r num">${ok?DV(o.dev*o.kg*it.m,'RD'):'—'}</td></tr>`}).join('')}${r.ringX?`<tr><td><b style="color:var(--demand2)">Excess stock</b></td><td class="num">${ringTxtAll(A,r)}</td><td class="r num">${Wu(ringKgX,1)}</td><td class="note">100% machined away${multi?' · all '+A.N+' pcs':''}</td><td class="r num">${pct(1)}</td><td class="r num">${DV(ringKgX,'RD')}</td></tr>`:''}</tbody>
       <tfoot><tr><td>Total</td><td></td><td></td><td>${DEV$?'Total amount devalued':'Weighted depreciated weight'}</td><td></td><td class="r num">${DV(loss,'RD')}</td></tr></tfoot>
     </table></div>`:'<div class="body note">No Offall to depreciate.</div>'}
   </section>
@@ -2406,7 +2440,7 @@ function qSolveOne(I){
   const ringX=ringAgg(rings,I.od); if(ringX) ringX.kg=rings.reduce((t,g)=>t+g.kg,0);
   offs.forEach(o=>{
     o.kg=o.parts.reduce((s,p)=>s+(p.ri?ringKg(2*p.r,2*p.ri,p.z1-p.z0,I.rho):cylKg(2*p.r,p.z1-p.z0,I.rho)),0);
-    o.vol=o.kg/I.rho; o.m=matchDevRound(o); o.dev=o.m?o.m.dev:0;
+    o.vol=o.kg/I.rho; o.m=devOvApply('RN',devKey('RN',o),matchDevRound(o)); o.dev=o.m?o.m.dev:0;
   });
   const one=l=>tube?ringKg(I.od,I.id,l,I.rho):cylKg(I.od,l,I.rho);
   const nomKg=segs.reduce((s,p)=>s+cylKg(2*p.r,p.z1-p.z0,I.rho),0);
@@ -2463,7 +2497,7 @@ function qRender(){
     <details style="margin:6px 0 0"><summary>PRD-N rules (OD &lt; ${ROUND_MIN_OD}")</summary>${depRulesHtml('r')}</details>
     ${offs.length||r.ringX?`<div class="tablewrap"><table>
       <thead><tr><th>Offall</th><th>Dimensions (${LUl()})</th><th class="r">Weight</th><th>Rule applied</th><th class="r">Depreciation</th><th class="r">${DVH()}</th></tr></thead>
-      <tbody>${fItems.map(fi=>fi.offs.map((o,i)=>`<tr><td><b style="color:var(--off${i+1})">${multi?'Feedstock '+fi.f+(fi.m>1?' ×'+fi.m:'')+' · ':''}Offall ${i+1}</b></td><td class="num">${dimsOf(o)}</td><td class="r num">${Wu(o.kg*fi.m,1)}</td><td class="note">${o.m?o.m.info:''}</td><td class="r num">${o.m&&!o.m.na?pct(o.dev):'—'}</td><td class="r num">${o.m&&!o.m.na?DV(o.dev*o.kg*fi.m,'RN'):'—'}</td></tr>`).join('')).join('')}${r.ringX?`<tr><td><b style="color:var(--demand2)">Excess stock</b></td><td class="num">${ringTxtAll(A,r)}</td><td class="r num">${Wu(ringKgX,1)}</td><td class="note">100% machined away${multi?' · all '+A.N+' pcs':''}</td><td class="r num">${pct(1)}</td><td class="r num">${DV(ringKgX,'RN')}</td></tr>`:''}</tbody>
+      <tbody>${fItems.map(fi=>fi.offs.map((o,i)=>`<tr><td><b style="color:var(--off${i+1})">${multi?'Feedstock '+fi.f+(fi.m>1?' ×'+fi.m:'')+' · ':''}Offall ${i+1}</b></td><td class="num">${dimsOf(o)}</td><td class="r num">${Wu(o.kg*fi.m,1)}</td><td class="note">${o.m?o.m.info:''}</td><td class="r num">${o.m&&!o.m.na?devCell('RN',o,pct(o.dev)):'—'}</td><td class="r num">${o.m&&!o.m.na?DV(o.dev*o.kg*fi.m,'RN'):'—'}</td></tr>`).join('')).join('')}${r.ringX?`<tr><td><b style="color:var(--demand2)">Excess stock</b></td><td class="num">${ringTxtAll(A,r)}</td><td class="r num">${Wu(ringKgX,1)}</td><td class="note">100% machined away${multi?' · all '+A.N+' pcs':''}</td><td class="r num">${pct(1)}</td><td class="r num">${DV(ringKgX,'RN')}</td></tr>`:''}</tbody>
       <tfoot><tr><td>Total</td><td></td><td></td><td>${DEV$?'Total amount devalued':'Weighted depreciated weight'}</td><td></td><td class="r num">${DV(loss,'RN')}</td></tr></tfoot>
     </table></div>`:''}
   </section>
@@ -2766,7 +2800,7 @@ function dgSetDens(id,kgm3){
   el.value=String(UNIT.us?+(kgm3/DENS_F).toFixed(5):+kgm3.toFixed(1));
   el.dispatchEvent(new Event('input',{bubbles:true}));
 }
-function matApply(cat){
+function matApply(cat){ fsReset();
   const m=matSrc(cat); if(!m||!m.d)return; dgPin(cat); if(DG.mf)DG.mf[cat]=null;
   if(cat==='BL'){dgSet('nW',m.d[0]);dgSet('nH',m.d[1]);dgSet('nL',m.d[2]);}
   else{
@@ -2794,7 +2828,7 @@ function dgSet(id,inches){
   el.dispatchEvent(new Event('input',{bubbles:true}));
 }
 function dgApply(cat,i){
-  const r=DIGGER_DATA[i]; if(!r)return; dgPin(cat); if(DG.mf)DG.mf[cat]=null; const c=r[1], d=r[2];
+  const r=DIGGER_DATA[i]; if(!r)return; fsReset(); dgPin(cat); if(DG.mf)DG.mf[cat]=null; const c=r[1], d=r[2];
   let elInfo=null;
   if(cat==='BL'){ if(c==='EL'){const p=elPrism(r,readIn()); if(!p)return; elInfo={OD:d[0],L:d[1],m:p.m,n:p.n,k:p.k,cap:p.cap,W:p.W/25.4,H:p.H/25.4}; dgSet('nW',p.N[0]/25.4);dgSet('nH',p.N[1]/25.4);dgSet('nL',p.N[2]/25.4);} else if(c!=='BL')return; else{dgSet('nW',d[0]);dgSet('nH',d[1]);dgSet('nL',d[2]);} dgSetDens('dens',/\bISO\b/i.test(String(r[3]))?1820:1720) }
   else{
@@ -2916,12 +2950,12 @@ function rMatSrc(k,listTxt){
   const cat={blocks:'BL',rods:'RD',rounds:'RN'}[k], rows=[], man=manSt(cat), manV=parseFloat(man.v);
   const typ=r=>r[0]===1?'Offall':'Nominal';
   const lotTxt=(r,n)=>`Lot ${rTxt(r[3])} · ${rTxt(r[4])} · ${typ(r)} stock${n?` · ${n} pc${n>1?'s':''}`:''}${r[7]>=0?` · Unit Cost $ ${r[7]===0?'0':nf(r[7],2)} /${r[0]===1&&r[1]!=='EL'?'lb':'pc'}`:''}`;
-  const L=mfOn(cat)?DG.mf[cat]:null, a=lotApplied(cat), fromLot=!!(a&&DG.lot[cat]);
-  if(man.on&&isFinite(manV)){rows.push(['Price source','Manual piece cost · $ '+nf(manV,2)+' /pc'+(man.note?' · '+rTxt(man.note):'')])}
+  const L=mfOn(cat)?DG.mf[cat]:null, a=lotApplied(cat), fromLot=!!(a&&(DG.lot[cat]||window.__PRODMODE===true)), prodv=window.__PRODMODE===true;
+  if(!prodv&&man.on&&isFinite(manV)){rows.push(['Price source','Manual piece cost · $ '+nf(manV,2)+' /pc'+(man.note?' · '+rTxt(man.note):'')])}
   else if(L){const t=[...new Set(L.map(x=>typ(DIGGER_DATA[x.i])))].join(' + '), md=psMode(cat), pv=parseFloat(man.pv);
     rows.push(['Price source','Material Digger · '+t+' stock · combined Feedstock of '+L.length+' lot'+(L.length>1?'s':'')+(md==='feed'&&mfAvg(cat)!=null?' · average piece cost $ '+nf(mfAvg(cat),2)+' /pc':md==='lb'&&isFinite(pv)?' · weight and arrangement priced at the manual $ '+nf(pv,2)+' /'+MUl():md==='list'?' · weight and arrangement priced at the Material from Trading list':'')]);
     L.forEach((x,j)=>rows.push(['Lot '+(j+1),lotTxt(DIGGER_DATA[x.i],x.n)]))}
-  else if(man.pl&&isFinite(parseFloat(man.pv))){rows.push(['Price source','Manual price per '+MUl()+' · $ '+nf(parseFloat(man.pv),2)+' /'+MUl()])}
+  else if(!prodv&&man.pl&&isFinite(parseFloat(man.pv))){rows.push(['Price source','Manual price per '+MUl()+' · $ '+nf(parseFloat(man.pv),2)+' /'+MUl()])}
   else if(fromLot){rows.push(['Price source','Material Digger · '+typ(a)+' stock · Unit Cost of the lot']);rows.push(['Lot',lotTxt(a)])}
   else{rows.push(['Price source','Material from Trading price list']);if(listTxt)rows.push(['Material · grade and size',listTxt])}
   return rows;
@@ -3213,7 +3247,7 @@ function snapTake(){
     v[el.id]=el.type==='checkbox'?el.checked:(UK[el.id]?{b:el.dataset.base}:el.value)});
   const tab=TABS.find(k=>!$('tab-'+k).hidden)||'blocks';
   return jclone({v,tab,state:{mat:state.mat,sel:state.sel,view:state.view},rstate:{mat:rstate.mat,view:rstate.view},qstate:{mat:qstate.mat,price:qstate.price,view:qstate.view},
-    MCH:window.__MCH||{},OM:window.__OM||{},XC:window.__XC||{},DG:{fam:DG.fam,env:DG.env,applied:DG.applied||null,lot:DG.lot,man:DG.man||{},mf:DG.mf||{},mfKey:encKeys(DG.mfKey),combo:DG.combo||{},ckey:encKeys(DG.ckey)}});
+    MCH:window.__MCH||{},OM:window.__OM||{},XC:window.__XC||{},DV:window.__DEVOV||{},DG:{fam:DG.fam,env:DG.env,applied:DG.applied||null,lot:DG.lot,man:DG.man||{},mf:DG.mf||{},mfKey:encKeys(DG.mfKey),combo:DG.combo||{},ckey:encKeys(DG.ckey)}});
 }
 /* Saved states come from the database / a file: coerce them before they ever reach a template string.
    Only the free-text fields (v = vendor, n = quote #, o = notes) may keep special characters; they are never put in markup. */
@@ -3224,16 +3258,16 @@ function snapClean(o,k){
   return o;
 }
 function snapPut(S0_){
-  const S=snapClean(jclone(S0_));
+  const S=snapClean(jclone(S0_)); fsReset();
   /* The server returns an empty {} as [] (PHP): a list would silently lose everything hung on it by the next JSON copy (the combined Feedstock, manual prices, machine choices), so empty lists become objects again. */
-  { const OB=x=>Array.isArray(x)?(x.length?x:undefined):x; S.MCH=OB(S.MCH)||{}; S.OM=OB(S.OM)||{}; S.XC=OB(S.XC)||{}; S.DG=S.DG||{}; ['fam','env','lot','man','mf','mfKey','combo','ckey'].forEach(k=>{S.DG[k]=OB(S.DG[k])}); }
+  { const OB=x=>Array.isArray(x)?(x.length?x:undefined):x; S.MCH=OB(S.MCH)||{}; S.OM=OB(S.OM)||{}; S.XC=OB(S.XC)||{}; S.DV=OB(S.DV)||{}; Object.keys(S.DV).forEach(c=>{S.DV[c]=OB(S.DV[c])||{}}); S.DG=S.DG||{}; ['fam','env','lot','man','mf','mfKey','combo','ckey'].forEach(k=>{S.DG[k]=OB(S.DG[k])}); }
   Object.entries(S.v).forEach(([id,val])=>{const el=$(id);if(!el)return;
     if(el.type==='checkbox')el.checked=!!val; else if(UK[id])el.dataset.base=(val&&val.b!=null)?val.b:''; else el.value=val});
   if(S.v.bStrat===undefined&&$('bStrat'))$('bStrat').value='offall';
   setUnits(UNIT.us,true);
   state.mat=S.state.mat;state.sel=S.state.sel;state.hi=-1;state.view=S.state.view;
   rstate.mat=S.rstate.mat;rstate.view=S.rstate.view;qstate.mat=S.qstate.mat;qstate.price=S.qstate.price;qstate.view=S.qstate.view;
-  window.__MCH=S.MCH;window.__OM=S.OM;window.__XC=S.XC;window.__MCHP={};
+  window.__MCH=S.MCH;window.__OM=S.OM;window.__XC=S.XC;window.__DEVOV=S.DV||{};window.__MCHP={};
   DG.fam=S.DG.fam||{BL:'',RD:'',RN:''};DG.env=S.DG.env||{BL:0};DG.applied=S.DG.applied||null;DG.last={};DG.pin={BL:null,RD:null,RN:null};DG.lot=S.DG.lot||{BL:false,RD:false,RN:false};DG.man=jclone(S.DG.man||{});DG.mf=jclone(S.DG.mf||{});DG.mfKey=decKeys(S.DG.mfKey);DG.combo=jclone(S.DG.combo||{});DG.ckey=decKeys(S.DG.ckey);DG.adoptC={BL:1,RD:1,RN:1};DG.adoptM={BL:1,RD:1,RN:1};DG.mfAvg={};
   Object.keys(DG.mf).forEach(c=>{const L=DG.mf[c]; if(!Array.isArray(L)||!L.length){DG.mf[c]=null;return} const m=L.map(x=>({...x,i:DIGGER_DATA.findIndex(r=>r[3]===x.lot)})); DG.mf[c]=m.every(x=>x.i>=0&&x.n>0)?m:null});
   render();rRender();qRender();showTab(S.tab);
