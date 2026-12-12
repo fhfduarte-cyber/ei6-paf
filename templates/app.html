@@ -1086,7 +1086,7 @@ function solveMulti(cat,I0,L){
       const sm=dgCalc(cat,res), pk=lotPerKg(cat,r0), cost=sm&&pk?sm.calcKg*pk.perKg:NaN;
       if(!isFinite(cost))allPriced=false; else tot+=cost;
       res.agg.list.forEach(e=>list.push({n:e.n,r:e.r}));
-      lots.push({i:x.i,n:x.n,N:res.agg.N,cost}); first=first||res;
+      lots.push({i:x.i,n:x.n,N:res.agg.N,cost,res}); first=first||res;
     }
   }finally{NOMF=pn;MIXON=saveMix}
   const out=Object.assign({},first); out.agg=agg(list,I0); out.agg.lots=lots; out.agg.avg=allPriced?tot/I0.Q:NaN;
@@ -1374,6 +1374,12 @@ function devOvPost(r){
       op.floss=(op.fl||[]).reduce((t,o)=>t+(o.empty?0:o.dev*o.kg),0); });
     if(x.agg&&x.agg.list)x.agg.list.forEach(e=>fix(e.r)); if(x.second)fix(x.second); };
   fix(r);
+  // Combination of lots: its cost is the sum of the lots (calculation weight × $/kg of each lot). The typed depreciation changes the calculation weight, so redo that sum.
+  const A=r.agg; if(A&&A.lots&&A.lots.length&&A.lots.every(l=>l.res)){
+    let tot=0, ok=true;
+    A.lots.forEach(l=>{const sm=dgCalc('BL',l.res), pk=lotPerKg('BL',DIGGER_DATA[l.i]), c=sm&&pk?sm.calcKg*pk.perKg:NaN; l.cost=c; if(isFinite(c))tot+=c; else ok=false});
+    A.avg=ok&&A.Q>0?tot/A.Q:NaN; DG.mfAvg=DG.mfAvg||{}; DG.mfAvg.BL=A.avg;
+  }
 }
 function devKey(cat,o){return cat==='BL'?o.size[0]+'|'+o.size[1]+'|'+o.size[2]:'k'+(+o.kg).toFixed(4)}
 function devCell(cat,o,html){
