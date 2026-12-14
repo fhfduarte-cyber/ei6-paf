@@ -274,6 +274,7 @@ select{background:var(--surface-2);color:var(--fg);border:1px solid var(--line-s
 .dg .agechip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;border:1px solid var(--line-strong);cursor:pointer;color:var(--fg)}
 .dg .agechip.age1,.dg .agechip.age2{background:rgba(46,158,91,.14)}.dg .agechip.age3{background:rgba(230,180,30,.20)}.dg .agechip.age4{background:rgba(160,110,60,.24)}
 .dg .agechip input{margin:0}
+.dg .agechip.small{background:rgba(105,151,173,.18)}.dg .dgundo{font:inherit;font-size:11px;border:0;background:none;color:var(--brand);text-decoration:underline;cursor:pointer;padding:0 4px}
 .dg .none{font-size:12px;color:var(--fg-muted);padding:4px 0}
 
 .dg>header{cursor:pointer;user-select:none}
@@ -1231,7 +1232,7 @@ function dgUpdate(cat,spec){
     if(usedO.has(r[3]))return;   // already used as Feedstock by another part of this PAF
     const v=dgFit(cat,spec,r); if(v!=null)best[r[0]].push({r,v,i:DIGGER_DATA.indexOf(r)});
   });
-  DG.age=DG.age||{}; const hasAge=DIGGER_DATA.some(r=>r[8]>0);   // Offall only: filter by time in stock (Aging Period of the report)
+  DG.age=DG.age||{}; const hasAge=DIGGER_DATA.some(r=>r[8]>0); DG.smallest=DG.smallest||{};   // Offall only: filter by time in stock (Aging Period of the report)
   if(hasAge)best[1]=best[1].filter(x=>DG.age[x.r[8]||0]!==false);
   const prefCL=cat!=='BL'&&!!$((cat==='RD'?'r':'q')+'Collar').checked;   // Collar ticked in the Feedstock: collars come first
   const isCL=x=>x.r[1]==='CL'?0:1;
@@ -1244,7 +1245,7 @@ function dgUpdate(cat,spec){
   const liOf=({r,v,i,N,cost},col)=>`<li draggable="true" class="${inCombo(cat,i)?'inc ':''}${r[8]>0?'age'+r[8]:''}" data-i="${i}" title="Click to compare its cost · drag to the Feedstock box (or double-click) to use these dimensions" style="--c:var(${col})"><span class="lot">${r[8]>0?`<span class="agetag" title="Time in stock (Aging Period)">${AGE_SHORT[r[8]]}</span>`:''}<span class="fill" title="Whole order ÷ volume of the Feedstock pieces it needs">${nf(Math.min(100,spec.vol/(v*(N||1))*100),0)}%</span>${r[3]}</span><div class="row"><span class="meta">${r[1]==='CL'?'Collar · ':r[1]==='EL'?'Electrode · ':''}${dgSize(r)} ${LUl()} · ${qtyOf(r)}${r[6]?' · '+r[6]:''}</span>${ucOf(r)}<button type="button" class="dgadd" title="Add this lot to the combination" aria-label="Add this lot to the combination">${inCombo(cat,i)?'✓':'+'}</button></div>${isFinite(cost)?`<span class="dgpc" title="Cost of one demanded piece with this lot as the Feedstock: whole calculation (placement, cutting sequence, depreciation) × Unit Cost">Piece cost <b>$ ${nf(cost,2)}</b></span>`:''}${N?shortOf(r,N):''}</li>`;
   DG.open=DG.open||{}; DG.combo=DG.combo||{}; DG.qtot=DG.qtot||{}; DG.qtot[cat]=spec.Q;
   { const k=dgDemKey(cat); DG.ckey=DG.ckey||{}; if(DG.adoptC&&DG.adoptC[cat]&&DG.ckey[cat]){DG.ckey[cat]=k} DG.adoptC&&(DG.adoptC[cat]=0); if(DG.ckey[cat]!==k){DG.ckey[cat]=k; DG.combo[cat]=[]} }
-  const ageUI=k=>k==='O'&&hasAge?`<div class="dgage" role="group" aria-label="Offall time in stock"><span>Time in stock</span>${[1,2,3,4].map(n=>`<label class="agechip age${n}"><input type="checkbox" data-age="${n}" ${DG.age[n]===false?'':'checked'}>${AGE_SHORT[n]}</label>`).join('')}</div>`:'';
+  const ageUI=k=>k==='O'&&hasAge?`<div class="dgage" role="group" aria-label="Offall time in stock"><span>Time in stock</span>${[1,2,3,4].map(n=>`<label class="agechip age${n}"><input type="checkbox" data-age="${n}" ${DG.age[n]===false?'':'checked'}>${AGE_SHORT[n]}</label>`).join('')}<label class="agechip small" title="Smallest pieces (volume) first. Click again to undo and go back to the cost order."><input type="checkbox" data-small ${DG.smallest&&DG.smallest[cat]?'checked':''}>Smallest</label>${DG.smallest&&DG.smallest[cat]?'<button type="button" class="dgundo" data-undosmall>Undo</button>':''}</div>`:'';
   const sec=(k,title,a,col)=>`<details class="dgsec" data-k="${k}" ${DG.open[cat+k]?'open':''}><summary><span>${title}</span><b class="cnt">${a.length} fit</b></summary>${ageUI(k)}${a.length?`<ol class="dglist" data-k="${k}">${a.map(x=>liOf(x,col)).join('')}</ol>`:'<div class="none">No stock can make even 1 piece.</div>'}</details>`;
   box.innerHTML=`<div class="dgrow"><label for="dg-${cat}-fam">Material</label><select id="dg-${cat}-fam"><option value="">All</option>${fams.map(f=>`<option ${f===DG.fam[cat]?'selected':''}>${f}</option>`).join('')}</select></div>
     <div class="dgv">Stock that can make at least 1 piece of ${DG_CAT[cat]}${spec.rows?`<ul class="dgvl">${spec.rows.map((x,k)=>`<li>${x.lab?x.lab+': ':''}${x.dim} ${LUl()} × ${x.q} pcs</li>`).join('')}</ul>`:` <b>${spec.txt}</b>`}</div>
@@ -1252,6 +1253,8 @@ function dgUpdate(cat,spec){
     ${sec('N','Nominal',best[0],'--nominal')}${sec('O','Offall',best[1],'--off1')}
     <div class="dgcombo" aria-live="polite"></div><div class="dgcmp" aria-live="polite"></div>`;
   const fit5=()=>box.querySelectorAll('details.dgsec[open] ol.dglist').forEach(ol=>{const li=[...ol.children].slice(0,5); if(!li.length||!li[0].offsetHeight)return; const h=li.reduce((t,x)=>t+x.offsetHeight,0)+(li.length-1)*6; ol.style.maxHeight=(h+2)+'px'});
+  box.querySelectorAll('input[data-small]').forEach(i=>i.addEventListener('change',()=>{DG.smallest=DG.smallest||{}; DG.smallest[cat]=i.checked; DG.open[cat+'O']=true; dgUpdate(cat,DG.last[cat])}));
+  box.querySelectorAll('button[data-undosmall]').forEach(b=>b.addEventListener('click',()=>{DG.smallest[cat]=false; DG.open[cat+'O']=true; dgUpdate(cat,DG.last[cat])}));
   box.querySelectorAll('input[data-age]').forEach(i=>i.addEventListener('change',()=>{DG.age[i.dataset.age]=i.checked; DG.open[cat+'O']=true; dgUpdate(cat,DG.last[cat])}));
   box.querySelectorAll('details.dgsec').forEach(d=>d.addEventListener('toggle',()=>{DG.open[cat+d.dataset.k]=d.open; fit5()}));
   fit5();
@@ -1270,7 +1273,7 @@ function dgUpdate(cat,spec){
       const li=box.querySelector(`details.dgsec[data-k="${k}"] li[data-i="${x.i}"]`);
       if(!N){a.splice(a.indexOf(x),1); if(li)li.remove(); changed=true; if(DG.sel[cat]===x.i)DG.sel[cat]=null; continue}
       if(x.N!==N||x.cost!==got.cost){x.N=N; x.cost=got.cost; if(li){const n=document.createElement('div'); n.innerHTML=liOf(x,col); const nl=n.firstElementChild; li.replaceWith(nl); bindLi(nl); if(DG.sel[cat]===x.i)nl.classList.add('sel')} changed=true} }
-    if(qi>=queue.length)kinds.forEach(([k,a])=>{ a.sort((p,q)=>((p.cost??Infinity)-(q.cost??Infinity))||p.v-q.v); const ol=box.querySelector(`details.dgsec[data-k="${k}"] ol.dglist`); if(ol)a.forEach(x=>{const li=ol.querySelector(`li[data-i="${x.i}"]`); if(li)ol.appendChild(li)}); });
+    if(qi>=queue.length)kinds.forEach(([k,a])=>{ a.sort((p,q)=>(k==='O'&&DG.smallest&&DG.smallest[cat])?(p.v-q.v)||((p.cost??Infinity)-(q.cost??Infinity)):((p.cost??Infinity)-(q.cost??Infinity))||p.v-q.v); const ol=box.querySelector(`details.dgsec[data-k="${k}"] ol.dglist`); if(ol)a.forEach(x=>{const li=ol.querySelector(`li[data-i="${x.i}"]`); if(li)ol.appendChild(li)}); });
     if(changed||qi>=queue.length)refresh();
     if(qi<queue.length)setTimeout(step,22); };
   const bindLi=li=>{
@@ -1360,14 +1363,14 @@ function depIso(dimsIn,kg){                             // ISO tab: P0 by grade,
 }
 const MD_CACHE=new Map();   // the solver asks for the same Offall sizes over and over: memoize (the key carries the model, the grade and the weight)
 /* Production: the depreciation % of an Offall can be typed (most likely 100% for pieces returned to stock). Stored per Offall (its size / weight), applied after the rule. */
-function devOvGet(cat,key){const o=window.__DEVOV&&window.__DEVOV[cat]; const v=o&&o[key]; return typeof v==='number'?v:null}
+function devOvGet(cat,key){const o=window.__DEVOV&&window.__DEVOV[cat]; const v=o&&o[key]; return typeof v==='number'?v:(window.__DEVOV&&window.__DEVOV.ALL===1?1:null)}   /* __DEVOV.ALL===1: every Offall at 100% (Multi-scenarios B); a typed value of one Offall still wins */
 function devOvApply(cat,key,m){
   if(window.__PRODMODE!==true||!m)return m; const ov=devOvGet(cat,key); if(ov==null)return m;
   return {dev:ov,rule:m.dev,v:m.v,P:m.P,cls:m.cls,na:false,ovr:true,info:'Depreciation typed by the user: '+nf(ov*100,1)+'% (rule: '+nf((m.dev||0)*100,1)+'%)'};
 }
 /* Blocks: the cutting arrangement is chosen with the rule values; the typed % is applied afterwards to the Offall of the chosen arrangement (editing a % never re-shuffles the cut). */
 function devOvPost(r){
-  if(window.__PRODMODE!==true||!r||!window.__DEVOV||!window.__DEVOV.BL||!Object.keys(window.__DEVOV.BL).length)return;
+  if(window.__PRODMODE!==true||!r||!window.__DEVOV||!(window.__DEVOV.ALL===1||(window.__DEVOV.BL&&Object.keys(window.__DEVOV.BL).length)))return;
   const seen=new Set(), fix=x=>{ if(!x||seen.has(x))return; seen.add(x);
     (x.opts||[]).forEach(op=>{ const L=op.fl||op.list||[];
       L.forEach(o=>{ if(!o||o.empty||!o.size||o.ovDone)return; o.ovDone=true; const k=devKey('BL',o), ov=devOvGet('BL',k); o.rule=o.dev; if(ov!=null){o.dev=ov; if(o.m)o.m=devOvApply('BL',k,o.m)} });
@@ -3266,7 +3269,7 @@ function snapClean(o,k){
 function snapPut(S0_){
   const S=snapClean(jclone(S0_)); fsReset();
   /* The server returns an empty {} as [] (PHP): a list would silently lose everything hung on it by the next JSON copy (the combined Feedstock, manual prices, machine choices), so empty lists become objects again. */
-  { const OB=x=>Array.isArray(x)?(x.length?x:undefined):x; S.MCH=OB(S.MCH)||{}; S.OM=OB(S.OM)||{}; S.XC=OB(S.XC)||{}; S.DV=OB(S.DV)||{}; Object.keys(S.DV).forEach(c=>{S.DV[c]=OB(S.DV[c])||{}}); S.DG=S.DG||{}; ['fam','env','lot','man','mf','mfKey','combo','ckey'].forEach(k=>{S.DG[k]=OB(S.DG[k])}); }
+  { const OB=x=>Array.isArray(x)?(x.length?x:undefined):x; S.MCH=OB(S.MCH)||{}; S.OM=OB(S.OM)||{}; S.XC=OB(S.XC)||{}; S.DV=OB(S.DV)||{}; Object.keys(S.DV).forEach(c=>{if(c!=='ALL')S.DV[c]=OB(S.DV[c])||{}}); S.DG=S.DG||{}; ['fam','env','lot','man','mf','mfKey','combo','ckey'].forEach(k=>{S.DG[k]=OB(S.DG[k])}); }
   Object.entries(S.v).forEach(([id,val])=>{const el=$(id);if(!el)return;
     if(el.type==='checkbox')el.checked=!!val; else if(UK[id])el.dataset.base=(val&&val.b!=null)?val.b:''; else el.value=val});
   if(S.v.bStrat===undefined&&$('bStrat'))$('bStrat').value='offall';
@@ -3942,6 +3945,56 @@ function scNew(i){
   const q=PAF.prod.parts[i]; pafCapture(); const base=q.sc[q.act], L='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   q.sc.push({name:'Scenario '+(L[q.sc.length-1]||q.sc.length),tag:'',why:'',snap:jclone(PAF.parts[i].snap||base.snap||S0),res:jclone(base.res||null)});
   q.act=q.sc.length-1; PAF.parts[i].snap=q.sc[q.act].snap; snapPut(q.sc[q.act].snap); markDirty(); pafView();
+}
+
+/* ---- Multi-scenarios (Production) — button removed for now; the code stays here, not wired to any control. Original description: the Digger Offall lots, oldest first and then cheapest, are combined to make the part. A = depreciation rules in place; B = every Offall at 100%. ---- */
+const SC_TAB_CAT={blocks:'BL',rods:'RD',rounds:'RN'};
+function scMultiSpec(cat){
+  const sp=DG.last&&DG.last[cat]; if(!sp)return null;
+  if(cat==='BL'){const ss=sp.pcs.map(e=>[...e.mm].map(x=>x/25.4).sort((a,b)=>a-b)); return {ss,Q:sp.pcs[0].q}}
+  return {od:sp.od/25.4,L:sp.L/25.4,Q:sp.Q};
+}
+function scMultiPlan(cat){
+  const spec=scMultiSpec(cat), Q=spec?spec.Q:0;
+  if(!(Q>0))return {error:'Fill in the demanded part(s) first, so the Digger can search the Offall stock.'};
+  const used=lotsUsedElsewhere(cat), cand=[];
+  DIGGER_DATA.forEach((r,i)=>{
+    if(r[0]!==1||used.has(r[3])||(DG.fam[cat]&&r[4]!==DG.fam[cat]))return;
+    if(dgFit(cat,spec,r)==null)return;
+    const sim=dgSim(cat,r,Q); if(!sim)return;
+    const cap=Math.max(1,sim.mx||Q), pk=lotPerKg(cat,r), q1=Math.min(cap,Q), s1=q1===Q?sim:dgSim(cat,r,q1);
+    const cost=s1&&pk?s1.calcKg*pk.perKg/q1:NaN;
+    cand.push({i,r,cap,cost,age:r[8]||0});
+  });
+  if(!cand.length)return {error:'No Offall lot in the Digger can make this part.'};
+  const fill=order=>{const pick=[]; let left=Q; for(const c of order){if(left<=0)break; const n=Math.min(c.cap,left); pick.push({i:c.i,n,cap:c.cap}); left-=n} return left>0?null:pick};
+  const cv=c=>isFinite(c.cost)?c.cost:1e18;
+  const aged=fill([...cand].sort((a,b)=>b.age-a.age||cv(a)-cv(b))), cheap=fill([...cand].sort((a,b)=>cv(a)-cv(b)));
+  if(!aged||!cheap)return {error:`The Offall lots in the Digger cannot make the ${Q} pcs.`};
+  return {aged,cheap,Q};
+}
+function scMulti(i){
+  if(PAF.mode!=='prod')return;
+  const tab=TABS.find(k=>!$('tab-'+k).hidden)||'blocks', cat=SC_TAB_CAT[tab]; if(!cat)return;
+  let plan; try{plan=scMultiPlan(cat)}catch(e){plan={error:'Could not simulate: '+(e&&e.message||e)}}
+  if(plan.error){mbMsg(plan.error,true);return}
+  const q=PAF.prod.parts[i]; pafCapture();
+  const txt=pk=>pk.map(x=>DIGGER_DATA[x.i][3]+' × '+x.n+' pcs').join(' · ');
+  const mk=(name,why)=>{ const base=q.sc[q.act];
+    q.sc.push({name,tag:'',why,snap:jclone(PAF.parts[i].snap||base.snap||S0),res:jclone(base.res||null)});
+    q.act=q.sc.length-1; PAF.parts[i].snap=q.sc[q.act].snap; snapPut(q.sc[q.act].snap); };
+  const run=(name,why,pick,all)=>{
+    mk(name,why); window.__DEVOV=all?{ALL:1}:{};
+    DG.combo=DG.combo||{}; DG.combo[cat]=pick.map(x=>({i:x.i,n:x.n,cap:x.cap})); DG.qtot=DG.qtot||{}; DG.qtot[cat]=plan.Q;
+    dgApplyCombo(cat); pafCapture();
+  };
+  const first=q.sc.length;
+  run('Multi A · oldest, rules','Digger Offall, oldest first then cheapest · depreciation rules: '+txt(plan.aged),plan.aged,false);
+  run('Multi B · oldest, 100%','Digger Offall, oldest first then cheapest · every Offall devalued 100%: '+txt(plan.aged),plan.aged,true);
+  run('Multi C · cheapest, rules','Cheapest Digger Offall · depreciation rules: '+txt(plan.cheap),plan.cheap,false);
+  run('Multi D · cheapest, 100%','Cheapest Digger Offall · every Offall devalued 100%: '+txt(plan.cheap),plan.cheap,true);
+  q.act=first; PAF.parts[i].snap=q.sc[q.act].snap; snapPut(q.sc[q.act].snap); markDirty(); pafView(); autoSave();
+  mbMsg('Multi-scenarios created: A and B (oldest Digger Offall first, then cheapest), C and D (cheapest Offall). A and C use the depreciation rules; B and D devalue every Offall 100%.',false);
 }
 function scDel(i){
   const q=PAF.prod.parts[i]; if(q.act===0||q.sc.length<=2)return; const k=q.act; q.sc.splice(k,1);
