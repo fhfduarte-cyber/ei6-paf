@@ -371,15 +371,18 @@ select{background:var(--surface-2);color:var(--fg);border:1px solid var(--line-s
 .parttitle b{font-size:20px;font-family:var(--font-num)}
 .parttitle .pt-d{font-size:15px;color:var(--fg)}
 .parttitle .pt-r{font-size:12px;color:var(--fg-muted)}
-.pafgrid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr) minmax(0,2.2fr) minmax(0,.8fr);gap:12px}
-@media (max-width:760px){.pafgrid{grid-template-columns:1fr 1fr}}
-@media (max-width:520px){.pafgrid{grid-template-columns:1fr}}
+.pafgrid{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end}
+.pafgrid .field{flex:0 0 auto}
+.pafgrid .field input{width:var(--w,150px);max-width:100%}
+.pafnote{margin-top:12px}.pafnote label{display:block;font-size:12px;color:var(--fg-muted);font-weight:500;margin-bottom:4px}
+.pafnote textarea{width:100%;min-height:58px;max-height:360px;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface-2);color:var(--fg);padding:8px;font:inherit;line-height:1.4;resize:vertical;overflow:auto}
+.pafnote textarea:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-soft)}
 .pafgrid input,.paftab input{width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface-2);color:var(--fg);padding:8px;font:inherit}
 .pafgrid input:focus,.paftab input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-soft)}
 
-.paftab{width:100%;border-collapse:separate;border-spacing:0 6px}
+.paftab{width:auto;border-collapse:separate;border-spacing:0 6px}
 .paftab th{text-align:left;font-size:12px;color:var(--fg-muted);font-weight:500;padding:0 4px}
-.paftab td{padding:0 4px}.paftab td:first-child{width:32%}.paftab td:nth-child(2),.paftab td:nth-child(3){width:17%}
+.paftab td{padding:0 4px}.paftab td:first-child input{width:260px}.paftab td:nth-child(2) input,.paftab td:nth-child(3) input,.paftab td:nth-child(4) input{width:140px}
 .paftab td.act{width:90px;white-space:nowrap}
 .paftab button{all:unset;box-sizing:border-box;cursor:pointer;width:30px;height:30px;text-align:center;line-height:28px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface-2);color:var(--fg);font-size:16px}
 .paftab button:hover{border-color:var(--brand);color:var(--brand)}
@@ -3241,6 +3244,8 @@ const jclone=o=>JSON.parse(JSON.stringify(o));
 (function(){const c=document.createElement('div');c.id='calc';const t=$('tabs');t.parentNode.insertBefore(c,t);
   const hd=document.createElement('div');hd.id='parttitle';hd.className='parttitle';c.appendChild(hd);
   [t,$('tab-blocks'),$('tab-rods'),$('tab-rounds')].forEach(e=>c.appendChild(e));
+  const pn=document.createElement('section'); pn.className='card partnote'; pn.innerHTML='<div class="body"><div class="pafnote" style="margin:0"><label for="part-note">Note:</label><textarea id="part-note" rows="2" maxlength="2000" placeholder="Notes about this part (several lines allowed)"></textarea></div></div>'; c.appendChild(pn);
+  pn.addEventListener('input',e=>{noteGrow(e.target); cbDirty()});
   const nav=document.createElement('nav');nav.id='pafnav';nav.className='tabs pafnav';nav.setAttribute('role','tablist');nav.setAttribute('aria-label','PAF parts');c.parentNode.insertBefore(nav,c);
   const cv=document.createElement('div');cv.id='pafcover';c.parentNode.insertBefore(cv,c);
   const pl=document.createElement('div');pl.id='paflist';pl.hidden=true;c.parentNode.insertBefore(pl,cv);
@@ -3256,11 +3261,12 @@ function snapTake(){
     v[el.id]=el.type==='checkbox'?el.checked:(UK[el.id]?{b:el.dataset.base}:el.value)});
   const tab=TABS.find(k=>!$('tab-'+k).hidden)||'blocks';
   return jclone({v,tab,state:{mat:state.mat,sel:state.sel,view:state.view},rstate:{mat:rstate.mat,view:rstate.view},qstate:{mat:qstate.mat,price:qstate.price,view:qstate.view},
-    MCH:window.__MCH||{},OM:window.__OM||{},XC:window.__XC||{},DV:window.__DEVOV||{},DG:{fam:DG.fam,env:DG.env,applied:DG.applied||null,lot:DG.lot,man:DG.man||{},mf:DG.mf||{},mfKey:encKeys(DG.mfKey),combo:DG.combo||{},ckey:encKeys(DG.ckey)}});
+    NOTE:($('part-note')||{}).value||'',MCH:window.__MCH||{},OM:window.__OM||{},XC:window.__XC||{},DV:window.__DEVOV||{},DG:{fam:DG.fam,env:DG.env,applied:DG.applied||null,lot:DG.lot,man:DG.man||{},mf:DG.mf||{},mfKey:encKeys(DG.mfKey),combo:DG.combo||{},ckey:encKeys(DG.ckey)}});
 }
 /* Saved states come from the database / a file: coerce them before they ever reach a template string.
    Only the free-text fields (v = vendor, n = quote #, o = notes) may keep special characters; they are never put in markup. */
 function snapClean(o,k){
+  if(typeof o==='string'&&k==='NOTE')return o.slice(0,2000);
   if(typeof o==='string')return (k==='v'||k==='n'||k==='o'||k==='mat'||k==='lot')?o.slice(0,300):o.replace(/[<>"'`&]/g,'').slice(0,300);
   if(Array.isArray(o))return o.slice(0,200).map(x=>snapClean(x,k));
   if(o&&typeof o==='object'){const r={};Object.keys(o).slice(0,400).forEach(q=>{if(q!=='__proto__'&&q!=='constructor'&&q!=='prototype')r[q]=snapClean(o[q],q)});return r}
@@ -3270,6 +3276,7 @@ function snapPut(S0_){
   const S=snapClean(jclone(S0_)); fsReset();
   /* The server returns an empty {} as [] (PHP): a list would silently lose everything hung on it by the next JSON copy (the combined Feedstock, manual prices, machine choices), so empty lists become objects again. */
   { const OB=x=>Array.isArray(x)?(x.length?x:undefined):x; S.MCH=OB(S.MCH)||{}; S.OM=OB(S.OM)||{}; S.XC=OB(S.XC)||{}; S.DV=OB(S.DV)||{}; Object.keys(S.DV).forEach(c=>{if(c!=='ALL')S.DV[c]=OB(S.DV[c])||{}}); S.DG=S.DG||{}; ['fam','env','lot','man','mf','mfKey','combo','ckey'].forEach(k=>{S.DG[k]=OB(S.DG[k])}); }
+  { const pn=$('part-note'); if(pn){pn.value=typeof S.NOTE==='string'?S.NOTE:''; noteGrow(pn)} }
   Object.entries(S.v).forEach(([id,val])=>{const el=$(id);if(!el)return;
     if(el.type==='checkbox')el.checked=!!val; else if(UK[id])el.dataset.base=(val&&val.b!=null)?val.b:''; else el.value=val});
   if(S.v.bStrat===undefined&&$('bStrat'))$('bStrat').value='offall';
@@ -3319,20 +3326,22 @@ function pafCover(){
     cv.dataset.built='1';
     cv.innerHTML=`<section class="card"><header><h2>PAF</h2><span class="tag">Final price of one or more parts</span></header>
       <div class="body"><div class="pafgrid">
-        <div class="field"><label for="paf-no">PAF #</label><input id="paf-no" data-pc="no" type="text" maxlength="40" autocomplete="off" placeholder="e.g. 2026/0457"></div>
-        <div class="field"><label for="paf-cust">Customer</label><input id="paf-cust" data-pc="cust" type="text" maxlength="80" autocomplete="off"></div>
-        <div class="field"><label for="paf-desc">Description</label><input id="paf-desc" data-pc="desc" type="text" maxlength="120" autocomplete="off" placeholder="e.g. Seal rings for pump X"></div>
-        <div class="field"><label for="paf-rfq">RFQ received</label><input id="paf-rfq" data-pc="rfq" type="text" inputmode="numeric" maxlength="10" placeholder="mm/dd/yy" autocomplete="off"></div>
-        <div class="field"><label for="paf-date">Created</label><input id="paf-date" data-pc="date" type="text" inputmode="numeric" maxlength="10" placeholder="mm/dd/yy" autocomplete="off"></div>
+        <div class="field" style="--w:120px"><label for="paf-no">PAF #</label><input id="paf-no" data-pc="no" type="text" maxlength="40" autocomplete="off" placeholder="e.g. 2026/0457"></div>
+        <div class="field" style="--w:200px"><label for="paf-cust">Customer</label><input id="paf-cust" data-pc="cust" type="text" maxlength="80" autocomplete="off"></div>
+        <div class="field" style="--w:280px"><label for="paf-desc">Description</label><input id="paf-desc" data-pc="desc" type="text" maxlength="120" autocomplete="off" placeholder="e.g. Seal rings for pump X"></div>
+        <div class="field" style="--w:100px"><label for="paf-rfq">RFQ received</label><input id="paf-rfq" data-pc="rfq" type="text" inputmode="numeric" maxlength="10" placeholder="mm/dd/yy" autocomplete="off"></div>
+        <div class="field" style="--w:100px"><label for="paf-date">Created</label><input id="paf-date" data-pc="date" type="text" inputmode="numeric" maxlength="10" placeholder="mm/dd/yy" autocomplete="off"></div>
       </div></div></section>
       <section class="card"><header><h2>Parts</h2><span class="tag">Each row opens its own raw material calculator</span></header>
       <div class="body"><table class="paftab"><thead><tr><th>Part description</th><th>Requested Grade</th><th>Quoted Grade</th><th>Part #</th><th></th></tr></thead><tbody></tbody></table>
       <p class="note" style="margin:8px 0 0">Fill in the description and the Part # to add another part with the “+”. The Part # is the title of the part’s calculator tab.</p></div></section>
       <section class="card"><header><h2>PAF form</h2><span class="tag">Excel · one tab per Part #</span></header>
       <div class="body pafact"><button type="button" class="pbtn go" id="paf-gen">Generate PAF form</button><button type="button" class="pbtn" id="paf-save" title="Download a backup file of this PAF">Save PAF file</button><button type="button" class="pbtn" id="paf-open" title="Load a PAF from a backup file">Open PAF file</button><input type="file" id="paf-file" accept=".json,application/json" hidden>
-      <span class="msg" id="paf-msg" role="status"></span></div></section>`;
+      <span class="msg" id="paf-msg" role="status"></span></div></section>
+      <section class="card"><div class="body"><div class="pafnote" style="margin:0"><label for="paf-note">Note:</label><textarea id="paf-note" data-pc="note" rows="2" maxlength="2000" placeholder="Notes about this PAF (several lines allowed)"></textarea></div></div></section>`;
     cv.addEventListener('input',e=>{const t=e.target,pc=t.dataset&&t.dataset.pc,pf=t.dataset&&t.dataset.pf;
       if(pc==='date'||pc==='rfq'){const v=parseUS(t.value);if(v)PAF[pc]=v;else if(pc==='rfq'&&t.value.trim()==='')PAF.rfq='';return}
+      if(pc==='note'){PAF.note=t.value.slice(0,2000);noteGrow(t);return}
       if(pc){PAF[pc]=t.value;return}
       if(pf){const tr=t.closest('tr'),i=+tr.dataset.i;PAF.parts[i][pf]=t.value;const b=tr.querySelector('.add');if(b)b.hidden=!(i===PAF.parts.length-1&&pafOk(PAF.parts[i]));pafNav()}});
     cv.addEventListener('change',e=>{const t=e.target,pc=t.dataset&&t.dataset.pc;if(pc==='date'||pc==='rfq'){if(t.value.trim()===''&&pc==='rfq'){PAF.rfq=''}else if(!parseUS(t.value)){t.value=dUS(PAF[pc]);pafMsg('Enter dates as mm/dd/yy.')}else t.value=dUS(PAF[pc]);if(pc==='rfq')flowRender()}});
@@ -3346,7 +3355,7 @@ function pafCover(){
       pafParts();pafNav()});
     $('paf-gen').onclick=pafGenerate; $('paf-save').onclick=pafSave; $('paf-open').onclick=()=>$('paf-file').click(); $('paf-file').onchange=e=>{const f=e.target.files[0];if(f)pafOpen(f);e.target.value=''};
   }
-  cv.querySelector('[data-pc=no]').value=PAF.no;cv.querySelector('[data-pc=cust]').value=PAF.cust;cv.querySelector('[data-pc=desc]').value=PAF.desc||'';cv.querySelector('[data-pc=date]').value=dUS(PAF.date);cv.querySelector('[data-pc=rfq]').value=dUS(PAF.rfq);
+  cv.querySelector('[data-pc=no]').value=PAF.no;cv.querySelector('[data-pc=cust]').value=PAF.cust;cv.querySelector('[data-pc=desc]').value=PAF.desc||''; {const n=cv.querySelector('[data-pc=note]'); n.value=PAF.note||''; noteGrow(n)}cv.querySelector('[data-pc=date]').value=dUS(PAF.date);cv.querySelector('[data-pc=rfq]').value=dUS(PAF.rfq);
   pafParts();flowRender();coverRO();
 }
 const pafMsg=(t,ok)=>{const m=$('paf-msg');if(m){m.textContent=t||'';m.classList.toggle('ok',!!ok)}const f=$('flow-msg');if(f){f.textContent=t||'';f.classList.toggle('ok',!!ok)}};
@@ -3434,7 +3443,7 @@ async function pafOpenOld(file){
   try{
     const d=JSON.parse(await file.text());
     if(!d||d.app!=='ei6-paf'||!Array.isArray(d.parts)||!d.parts.length)throw new Error('This is not a PAF file saved by this tool.');
-    PAF.no=String(d.no||'');PAF.cust=String(d.cust||'');PAF.desc=String(d.desc||'').slice(0,120);PAF.date=String(d.date||PAF.date);
+    PAF.no=String(d.no||'');PAF.cust=String(d.cust||'');PAF.desc=String(d.desc||'').slice(0,120);PAF.note=String(d.note||'').slice(0,2000);PAF.date=String(d.date||PAF.date);
     PAF.parts=d.parts.slice(0,50).map(p=>({desc:String(p.desc||''),grade:String(p.grade||'').slice(0,60),quoted:String(p.quoted||'').slice(0,60),no:String(p.no||''),snap:p.snap||null}));
     PAF.live=0;snapPut(PAF.parts[0].snap||S0);PAF.cur=-1;
     $('pafcover').dataset.built&&pafView();pafMsg('PAF file opened.',true);
@@ -3523,7 +3532,7 @@ const pstrip=p=>({desc:p.desc||'',grade:p.grade||'',quoted:p.quoted||'',no:p.no|
 const pafIdOf=no=>String(no).trim().replace(/[^A-Za-z0-9_\-.~:@+]+/g,'-').replace(/^\.+$/,'x').slice(0,120);
 const errTxt=e=>{const c=e&&e.code,m={quota_exceeded:'The shared storage is full.',invalid_argument:'The shared storage refused the data (too large, or you have no write access).',resource_exhausted:'Too many requests. Wait a moment and try again.',revoked:'Your access to this tool was withdrawn.',not_granted:'Shared storage is not enabled for this tool.'};return (c&&m[c])||(e&&e.message)||String(e)};
 Object.defineProperty(window,'__PRODMODE',{get:()=>PAF.mode==='prod',configurable:true});
-Object.assign(PAF,{rfq:'',cby:'',vn:1,prim:true,rq:false,gen:null,ev:{},id:'',status:'draft',rev:0,lock:null,frozen:null,mode:'quote',qparts:null,prod:null,po:'',dirty:false,qWrite:true,saving:false,at:''});
+Object.assign(PAF,{note:'',rfq:'',cby:'',vn:1,prim:true,rq:false,gen:null,ev:{},id:'',status:'draft',rev:0,lock:null,frozen:null,mode:'quote',qparts:null,prod:null,po:'',dirty:false,qWrite:true,saving:false,at:''});
 
 /* ---- results of the part loaded in the calculator (what the quote / the scenario costs) ---- */
 /* Snapshots are stored in the shared DB and reopened later, so every reference to a row of a data list (price list item, Digger lot) is saved by NAME / LOT NUMBER too, and looked up again on restore: a row index is only valid for the exact list it was taken from. */
@@ -3589,7 +3598,7 @@ function flowMsg(t,ok){const e=$('flow-msg');if(e){e.textContent=t||'';e.classLi
 /* ---- storage: documents pafs/<id> (summary), pafs/<id>/data/quote (frozen quote), pafs/<id>/data/prod (production) ---- */
 function metaNow(rev,at){
   const lab=(PAF.lock||PAF.mode==='prod')&&PAF.qparts?PAF.qparts:PAF.parts, src=(PAF.lock&&PAF.frozen)?PAF.frozen:PAF.parts.map(p=>p.res);
-  return J({no:PAF.no,cust:PAF.cust,desc:PAF.desc,date:PAF.date,rfq:PAF.rfq||'',status:PAF.status,rev,at,by:PLAT.uid||'',cby:PAF.cby||PLAT.uid||'',grp:pafIdOf(PAF.no),vn:PAF.vn||1,rq:!!PAF.rq,prim:(PAF.prim===undefined?(PAF.vn||1)===1:!!PAF.prim),lock:PAF.lock||null,gen:PAF.gen||null,ev:PAF.ev||{},po:PAF.po||'',opRev:(PAF.prod&&PAF.prod.opRev)||0,n:lab.length,
+  return J({no:PAF.no,cust:PAF.cust,desc:PAF.desc,note:PAF.note||'',date:PAF.date,rfq:PAF.rfq||'',status:PAF.status,rev,at,by:PLAT.uid||'',cby:PAF.cby||PLAT.uid||'',grp:pafIdOf(PAF.no),vn:PAF.vn||1,rq:!!PAF.rq,prim:(PAF.prim===undefined?(PAF.vn||1)===1:!!PAF.prim),lock:PAF.lock||null,gen:PAF.gen||null,ev:PAF.ev||{},po:PAF.po||'',opRev:(PAF.prod&&PAF.prod.opRev)||0,n:lab.length,
     parts:lab.map((p,i)=>{const r=src[i]||{};return {no:p.no||'',desc:p.desc||'',price:r.price,qty:r.qq,margin:r.margin}})});
 }
 async function dbSave(){
@@ -3615,14 +3624,14 @@ function autoSave(){ if(!PAF.dirty||!PAF.id||!PLAT.db||PLAT.cw===false||!PAF.no.
   _asq=_asq.then(async()=>{ if(!PAF.dirty)return; try{await dbSave();const e=$('mb-dirty');if(e)e.textContent=PAF.dirty?'Unsaved changes':''}catch(e){mbMsg('Auto-save failed: '+errTxt(e),true)} });
   return _asq }
 function pafReset(){
-  Object.assign(PAF,{rfq:'',cby:'',vn:1,prim:true,rq:false,gen:null,ev:{},id:'',no:'',cust:'',desc:'',date:new Date().toLocaleDateString('en-CA'),status:'draft',rev:0,lock:null,frozen:null,mode:'quote',qparts:null,prod:null,po:'',dirty:false,qWrite:true,at:''});
+  Object.assign(PAF,{note:'',rfq:'',cby:'',vn:1,prim:true,rq:false,gen:null,ev:{},id:'',no:'',cust:'',desc:'',date:new Date().toLocaleDateString('en-CA'),status:'draft',rev:0,lock:null,frozen:null,mode:'quote',qparts:null,prod:null,po:'',dirty:false,qWrite:true,at:''});
 }
 function pafNew(){
   pafReset(); PAF.cby=PLAT.uid||''; PAF.parts=[{desc:'',grade:'',quoted:'',no:'',snap:jclone(S0)}]; PAF.live=0; snapPut(S0); PAF.cur=-1; mbMsg(''); pafView();
 }
 function pafApply(d){
   const m=d.meta||{}, qd=d.quote||{};
-  pafReset(); PAF.no=String(m.no||'');PAF.cust=String(m.cust||'');PAF.desc=String(m.desc||'').slice(0,120);PAF.date=String(m.date||PAF.date);PAF.rfq=String(m.rfq||'').slice(0,10);
+  pafReset(); PAF.no=String(m.no||'');PAF.cust=String(m.cust||'');PAF.desc=String(m.desc||'').slice(0,120);PAF.note=String(m.note||'').slice(0,2000);PAF.date=String(m.date||PAF.date);PAF.rfq=String(m.rfq||'').slice(0,10);
   PAF.status=m.status||'draft';PAF.rev=m.rev||0;PAF.lock=m.lock||null;PAF.gen=m.gen||null;PAF.ev=(m.ev&&typeof m.ev==='object'&&!Array.isArray(m.ev))?m.ev:{};PAF.po=m.po||'';PAF.at=m.at||'';PAF.cby=String(m.cby||m.by||'');PAF.vn=Math.max(1,+m.vn||1);PAF.prim=m.prim;PAF.rq=!!m.rq;
   PAF.qparts=(qd.parts||[]).map(p=>({desc:String(p.desc||''),grade:String(p.grade||'').slice(0,60),quoted:String(p.quoted||'').slice(0,60),no:String(p.no||''),snap:p.snap||null,res:p.res||null}));
   PAF.frozen=qd.frozen||null; PAF.prod=d.prod||null; PAF.qWrite=false;
@@ -3890,6 +3899,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset)return;
   else if(t.id==='fl-po'){PAF.po=t.value.trim();markDirty()}});
 
 /* ---- cover fields read-only once locked / in Production ---- */
+function noteGrow(t){t.style.height='auto'; t.style.height=Math.min(360,Math.max(58,t.scrollHeight+2))+'px'}
 function coverRO(){
   const cv=$('pafcover'), lock=PAF.mode==='prod'||!!PAF.lock;
   cv.querySelectorAll('.pafgrid input,.paftab input,.paftab button').forEach(e=>{e.disabled=lock&&e.dataset.pc!=='rfq'});
