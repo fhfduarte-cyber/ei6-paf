@@ -175,7 +175,9 @@
     const flux = [];
     const fkey = Object.keys(secs).find(k => /^flux\s*tubes?$/i.test(k));
     if (fkey) secs[fkey].forEach(x => {
-      const m = /^\s*(\d+(?:\.\d+)?|\d+\/\d+)\s*(?:"|\u201d)?\s*OD\s+(\d+(?:\.\d+)?|\d+\/\d+)\s*(?:"|\u201d)?\s*ID\s*[xX\u00d7]\s*(\d+(?:\.\d+)?)/i.exec(x.name);
+      const NF_ = '(\\d+(?:\\.\\d+)?|\\d+\\/\\d+)', Q_ = '\\s*(?:"|\u201d)?\\s*', SEP_ = '\\s*[xX\u00d7]\\s*';
+      /* two spellings: '2" OD 1/2" ID x 72" LoOx' (Oct26 list) and 'FL 2X1/2X72 LoOx' (OD X ID X length, Dec list) */
+      const m = new RegExp('^\\s*' + NF_ + Q_ + 'OD\\s+' + NF_ + Q_ + 'ID' + SEP_ + '(\\d+(?:\\.\\d+)?)', 'i').exec(x.name) || new RegExp('^\\s*FL\\s+' + NF_ + SEP_ + NF_ + SEP_ + '(\\d+(?:\\.\\d+)?)', 'i').exec(x.name);
       const lbp = x.lb > 0 ? x.lb : (x.f > 0 && x.w > 0 ? x.f / x.w : 0);
       if (!m || !(lbp > 0) || !(x.w > 0)) return;
       const lb6 = Math.round(lbp * 1e6) / 1e6, od = fnum(m[1]), id = fnum(m[2]), L = Number(m[3]);
