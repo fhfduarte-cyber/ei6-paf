@@ -393,7 +393,8 @@ select{background:var(--surface-2);color:var(--fg);border:1px solid var(--line-s
 .pbtn{all:unset;box-sizing:border-box;cursor:pointer;padding:9px 16px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface-2);color:var(--fg);font-weight:500}
 .pbtn.go{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
 .pbtn:disabled{opacity:.5;cursor:default}
-.pafact .msg{font-size:12px;color:var(--fg-muted)}.pafact .msg.ok{color:var(--brand)}
+.blankm{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--fg-muted);cursor:pointer;margin-top:8px}.blankm input{margin:0}
+.pafact .blankm{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--fg-muted);cursor:pointer}.pafact .msg{font-size:12px;color:var(--fg-muted)}.pafact .msg.ok{color:var(--brand)}
 /* Ei6 brand guide v1.0: Manrope (headings) + Source Sans 3 (body); #1E4860 / #6997AD / #BCD1C6; neutrals #FFFFFF #E8EBEB #1E4860 */
 :root{
   --font-ui:"Source Sans 3",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -2642,7 +2643,7 @@ document.addEventListener('change',e=>{const t=e.target;if(t&&t.dataset&&t.datas
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-omb]');if(!b)return;const box=b.closest('.quotes'),tb=b.closest('tbody'),ref=tb.dataset.st,f=qS(ref),j=+b.closest('tr').dataset.j;
   if(b.dataset.omb==='add'){if(f.r.length<10)f.r.push({v:'',p:'',d:''})}else{f.r.splice(j,1);if(f.s===j)f.s=0;else if(f.s>j)f.s--}
   qFill(box);qAfter(ref)});
-function mchSt(k){const M=(window.__MCH=window.__MCH||{});const m=M[k]||(M[k]={rate:'90',steps:[{s:'',su:'',t:''}],q:[1,10,20,100],mg:'30',qq:'',qp:'',pk:'',po:'',lt:'',pn:'1',fr:'',out:false,oqs:{r:[{v:'',p:'',d:''}],s:0}})
+function mchSt(k){const M=(window.__MCH=window.__MCH||{});const m=M[k]||(M[k]={rate:'90',steps:[0,1,2,3].map(()=>({s:'',su:'',t:''})),q:[1,10,20,100],mg:'30',qq:'',qp:'',pk:'',po:'',lt:'',pn:'1',fr:'',out:false,oqs:{r:[{v:'',p:'',d:''}],s:0}})
   return m;}
 function mchDone(r){return r.s!==''&&r.su!==''&&r.t!==''}
 function mchHTML(k,title){
@@ -2658,7 +2659,7 @@ function mchRows(root,k){
   const m=mchSt(k), tb=root.querySelector('table.steps tbody');
   tb.innerHTML=m.steps.map((r,i)=>`<tr data-i="${i}"><td><select data-f="s"><option value="">Select…</option>${MACH_STEPS.concat(r.s&&!MACH_STEPS.includes(r.s)?[r.s]:[]).map(x=>`<option ${r.s===x?'selected':''}>${x.replace(/&/g,'&amp;')}</option>`).join('')}</select></td>
     <td><input data-f="su" type="number" min="0" step="any" value="${r.su}" class="r"></td><td><input data-f="t" type="number" min="0" step="any" value="${r.t}" class="r"></td>
-    <td class="act">${m.steps.length>1?'<button type="button" class="del" title="Remove this step" aria-label="Remove step">×</button> ':''}<button type="button" class="add" title="Add another machining step" aria-label="Add step" ${i===m.steps.length-1&&mchDone(r)&&m.steps.length<5?'':'hidden'}>+</button></td></tr>`).join('');
+    <td class="act">${m.steps.length>1?'<button type="button" class="del" title="Remove this step" aria-label="Remove step">×</button> ':''}<button type="button" class="add" title="Add another machining step" aria-label="Add step" ${i===m.steps.length-1&&m.steps.length<5?'':'hidden'}>+</button></td></tr>`).join('');
 }
 function mchTotAt(k,n){const m=mchSt(k);return omOn(k)?0:m.out?mcOp(k):m.steps.reduce((t,r)=>t+mchStep(parseFloat(m.rate)||0,r,n),0)}
 function mchStep(rate,r,n){return rate/60*((parseFloat(r.su)||0)/n+(parseFloat(r.t)||0))}
@@ -2783,7 +2784,7 @@ function mchBind(k){
   const root=document.querySelector(`.mch[data-k="${k}"]`); if(!root){if(omOn(k))mchFin(k);return}
   const m=mchSt(k);
   qFill(root); mchRows(root,k); mchRes(root,k);
-  const plus=()=>root.querySelectorAll('table.steps tbody tr').forEach((tr,i)=>{const b=tr.querySelector('.add');if(b)b.hidden=!(i===m.steps.length-1&&mchDone(m.steps[i])&&m.steps.length<5)});
+  const plus=()=>root.querySelectorAll('table.steps tbody tr').forEach((tr,i)=>{const b=tr.querySelector('.add');if(b)b.hidden=!(i===m.steps.length-1&&m.steps.length<5)});
   root.addEventListener('input',e=>{
     const el=e.target, f=el.dataset.f, qi=el.dataset.q;
     if(qi!==undefined){m.q[+qi]=el.value;mchRes(root,k);return}
@@ -3160,8 +3161,8 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
   put(y,X0,X0,'Rate',{color:XC.brand,b:true});put(y,3,3,rate,{b:true,nf:'"$" #,##0.00"/hour"',h:'right'});RATE=`$C$${y}`;ws.getRow(y).height=18;y++;
   const sh=y;
   put(y,X0,X0,'Machining step',{fill:XC.soft,color:XC.brand,b:true});put(y,3,3,'Set up time (min)',{fill:XC.soft,color:XC.brand,b:true,h:'right'});put(y,4,4,'Machining time (min/pc)',{fill:XC.soft,color:XC.brand,b:true,h:'right'});ws.getRow(y).height=30;y++;
-  const s0=y;
-  M.steps.forEach((r,i)=>{put(y,X0,X0,r.s||'Step '+(i+1),{border:{bottom:thin(XC.line)}});put(y,3,3,parseFloat(r.su)||0,{h:'right',nf:'0.##',border:{bottom:thin(XC.line)}});put(y,4,4,parseFloat(r.t)||0,{h:'right',nf:'0.##',border:{bottom:thin(XC.line)}});ws.getRow(y).height=18;y++});
+  const s0=y; var anyBlank=false;
+  M.steps.forEach((r,i)=>{const bl=r.su===''&&r.t==='', yl=bl?{fill:'FFFFF2CC'}:{}; if(bl)anyBlank=true; put(y,X0,X0,r.s||'Step '+(i+1),{border:{bottom:thin(XC.line)}});put(y,3,3,bl?null:(parseFloat(r.su)||0),{h:'right',nf:'0.##',border:{bottom:thin(XC.line)},...yl});put(y,4,4,bl?null:(parseFloat(r.t)||0),{h:'right',nf:'0.##',border:{bottom:thin(XC.line)},...yl});ws.getRow(y).height=18;y++});
   const s1=y-1; SU=`$C$${s0}:$C$${s1}`; TT=`$D$${s0}:$D$${s1}`;
   y++;
   put(y,X0,X0,'Cost per pc',{fill:XC.soft,color:XC.brand,b:true});
@@ -3172,6 +3173,7 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
   qs.forEach((q,j)=>{const c=LET(3+j);put(y,3+j,3+j,{formula:`IF(${c}$${qh}>0,SUM(${c}$${y-M.steps.length}:${c}$${y-1}),"")`},{fill:XC.soft,color:XC.brand,b:true,h:'right',nf:money})});TOT=y;ws.getRow(y).height=18;y++;
   }
   if(!M.out)para('Cost per piece = rate ÷ 60 × (set up time (min) ÷ quantity + machining time (min/pc)).',{sz:8.5});
+  if(!M.out&&typeof anyBlank!=='undefined'&&anyBlank)para('Yellow cells: machining set up and time still to be filled in by the estimator; the totals and the final price update automatically.',{sz:8.5});
 
   /* 6: blue panel */
   y++;
@@ -3382,6 +3384,8 @@ async function pafGenerate(op){ const OPX=op===true, opRes=[]; if(OPX&&!(PAF.pro
   if(PAF.busy)return; if(!PAF.no.trim()){pafMsg('Enter the PAF # to continue.');$('paf-no').focus();return}
   PAF.busy=true; ['paf-gen','paf-save','paf-open'].forEach(i=>$(i).disabled=true); pafMsg('Generating the Excel file...',true);
   pafCapture(); const keep=PAF.live, saved=snapTake(); PAF.parts[PAF.live].snap=saved;
+  const BLANKM=!OPX&&!!PAF.blankM;   // machining steps of every part go to the file empty (the estimator fills them in)
+  const blankSnap=sn=>{if(!BLANKM)return sn; const c=jclone(sn); Object.values(c.MCH||{}).forEach(m=>{if(m&&typeof m==='object'&&!m.out)m.steps=[0,1,2,3].map(()=>({s:'',su:'',t:''}))}); return c};
   try{
     XL3=true; await rptLib(); window.__OPX=OPX;
     const wb=new ExcelJS.Workbook(); wb.creator='Ei6 PAF tool'; wb.created=new Date(); wb.calcProperties={fullCalcOnLoad:true};
@@ -3389,7 +3393,7 @@ async function pafGenerate(op){ const OPX=op===true, opRes=[]; if(OPX&&!(PAF.pro
     const used=new Set(['Cover']), rows=[];
     const uniq=n=>{let b=n.replace(/[\\\/\?\*\[\]:]/g,'-').trim().slice(0,28)||'Part',c=b,k=2;while(used.has(c.toLowerCase()))c=b.slice(0,26)+' ('+k++ +')';used.add(c.toLowerCase());return c};
     for(let i=0;i<PAF.parts.length;i++){
-      const p=PAF.parts[i]; PAF.live=i; snapPut(OPX?opSnap(i):(p.snap||S0)); if(OPX)opRes[i]=resultsNow();
+      const p=PAF.parts[i]; PAF.live=i; snapPut(OPX?opSnap(i):blankSnap(p.snap||S0)); if(OPX)opRes[i]=resultsNow();
       const tab=TABS.find(k=>!$('tab-'+k).hidden)||'blocks';
       const keys=tab==='blocks'?(document.querySelector('.mfin[data-k="b0"]')?['b0','b1']:['b']):tab==='rods'?['r']:['q'];
       for(let j=0;j<keys.length;j++){
@@ -3878,7 +3882,7 @@ function flowRender(){
   const rowP=`<div class="flowchart" role="group" aria-label="Material review sequence">${edge('<span class="fc-lbl">PO'+(ev.po&&ev.po.no?' '+hx(ev.po.no):'')+'</span>'+(ev.po?stamp(ev.po):''))}${box(ev.op?'done':'cur','Material allocation',ev.review?stamp(ev.review):'')}${edge('<button type="button" class="fc-btn go" data-fl="op">Generate Production Order</button>')}${box(ev.op?'done':'','Production',ev.op?stamp(ev.op,'rev '+ev.op.rev):'')}</div>`;
   const poRow=ev.po?'':`<div class="pafact"><div class="field" style="min-width:200px"><label for="fl-po">Customer PO #</label><input id="fl-po" type="text" maxlength="60" value="${hx(PAF.po)}" autocomplete="off"></div><button type="button" class="pbtn" data-fl="po">Mark PO received</button></div>`;
   if(PAF.mode==='quote'&&!PAF.lock){
-    h=`<section class="card"><header><h2>Quotation</h2><span class="tag">Draft</span></header><div class="body flowb">${row1}<p class="note" style="margin:0"><b>Generate PAF</b> creates the Excel PAF form for the commercial manager. <b>Lock quote</b> is the manager's approval and unlocks after the PAF is generated and the checklist header is complete (RFQ date and CSR; the other checklist items are only a reminder for the CSR and are not checked by the tool): inputs and results (the calculation memorial) are then frozen inside this PAF.</p><span class="msg" id="flow-msg" role="status"></span></div></section>`;
+    h=`<section class="card"><header><h2>Quotation</h2><span class="tag">Draft</span></header><div class="body flowb">${row1}<p class="note" style="margin:0"><b>Generate PAF</b> creates the Excel PAF form for the commercial manager. <b>Lock quote</b> is the manager's approval and unlocks after the PAF is generated and the checklist header is complete (RFQ date and CSR; the other checklist items are only a reminder for the CSR and are not checked by the tool): inputs and results (the calculation memorial) are then frozen inside this PAF.</p><label class="blankm" title="The Excel file is generated with the machining steps (set up and machining time) empty and highlighted, to be filled in by the estimator"><input type="checkbox" data-fl="blankm" ${PAF.blankM?'checked':''}>Leave the machining cost blank in the Excel file (for the estimator)</label><span class="msg" id="flow-msg" role="status"></span></div></section>`;
   }else if(PAF.mode==='quote'){
     h=`<section class="card"><header><h2>Quotation · locked</h2><span class="tag">${hx(ST[PAF.status]||PAF.status)}</span></header><div class="body flowb">${row1}<p class="note" style="margin:0">Read-only: these are the official figures of the quote.</p>
       <div class="tablewrap"><table class="ft"><thead><tr><th>Part #</th><th>Description</th><th>Material</th><th class="r">Material $/pc</th><th class="r">Machining $/pc</th><th class="r">Packaging $/pc</th><th class="r">Qty</th><th class="r">Price $/pc</th><th class="r">Margin</th></tr></thead><tbody>${PAF.parts.map((p,i)=>{const r=fr[i]||{};return `<tr><td class="num">${hx(pafLabel(i))}</td><td>${hx(p.desc)}</td><td>${hx(r.src||'')}</td><td class="r num">${fm(r.mat)}</td><td class="r num">${fm(r.mach)}</td><td class="r num">${fm(r.pack)}</td><td class="r num">${r.qq||''}</td><td class="r num"><b>${fm(r.price)}</b></td><td class="r num">${fp(r.margin)}</td></tr>`}).join('')}</tbody></table></div>
@@ -3895,6 +3899,7 @@ function flowRender(){
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button[data-fl]');if(!b)return;const a=b.dataset.fl;
   if(a==='chk'){e.stopPropagation();CHKOPEN=!CHKOPEN;chkRefresh()}else if(a==='gen')pafGenerate();else if(a==='lock')lockQuote();else if(a==='po')markPO();else if(a==='prod')modeSwitch('prod');else if(a==='op')pafGenerate(true);else if(a==='sentedit'){delete PAF.ev.sent;markDirty();Promise.resolve(saveShared()).then(flowRender)}});
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset)return;
+  if(t.dataset.fl==='blankm'){PAF.blankM=!!t.checked;return}
   if(t.dataset.fl==='sel'&&PAF.prod){PAF.prod.parts[+t.dataset.i].sel=+t.dataset.k;markDirty();flowRender()}
   else if(t.dataset.fl==='sent'){const v=parseUS(t.value);if(!v){if(t.value.trim()){t.value='';flowMsg('Enter the date as mm/dd/yy.')}return}if(PAF.lock&&v<lockMin()){t.value='';flowMsg('Quote sent date cannot be before the manager approval ('+dUS(lockMin())+').');return}PAF.ev=PAF.ev||{};if(v)PAF.ev.sent={date:v,at:new Date().toISOString(),by:PLAT.uid||''};else delete PAF.ev.sent;markDirty();Promise.resolve(saveShared()).then(()=>{flowRender();modeBar()})}
   else if(t.dataset.pc==='rfq'){flowRender()}
