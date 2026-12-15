@@ -145,13 +145,14 @@
       if (b === 'Pieces Available') {
         cur = a; secs[cur] = [];
         cols = { w: 3, p: 5 };
-        row.eachCell((c, i) => { const t = norm(val(c)).toLowerCase(); if (t === 'price per lb') cols.p = i; if (t === 'tl weight') cols.w = i; });
+        cols.f = 4;
+        row.eachCell((c, i) => { const t = norm(val(c)).toLowerCase(); if (t === 'price per lb') cols.p = i; if (t === 'tl weight') cols.w = i; if (/^prefer+ed price$/.test(t)) cols.f = i; });
         return;
       }
       if (!cur) return;
       if (!a) { if (![2, 3, 4, 5].some(i => val(row.getCell(i)) != null)) cur = null; return; }
       if (a === 'Nominal Size') return;
-      secs[cur].push({ name: a, w: num(val(row.getCell(cols.w))), lb: num(val(row.getCell(cols.p))), q: num(val(row.getCell(2))) || 0 });   // q = pieces available (blank → 0 = not in stock)
+      secs[cur].push({ name: a, w: num(val(row.getCell(cols.w))), lb: num(val(row.getCell(cols.p))), f: num(val(row.getCell(cols.f))), q: num(val(row.getCell(2))) || 0 });   // q = pieces available (blank → 0 = not in stock)
     });
     const pick = (sec, n, grp) => {
       if (!secs[sec]) throw new Error('Section "' + sec + '" not found in the price list');
@@ -169,11 +170,22 @@
       if (!out.length) throw new Error('Section "' + sec + '": no priced items');
       return out;
     };
+    /* Flux Tubes (section "FLUX Tubes"): name like '2" OD 1/2" ID x 72" LoOx'; "Price Per lb" is blank there, so $/lb = Prefered Price (per piece) ÷ TL Weight (lb per piece). They join the Rods list (group "Flux Tubes"). */
+    const fnum = t => { t = String(t).trim(); const m = /^(?:(\d+)\s+)?(\d+)\/(\d+)$/.exec(t); return m ? Number(m[1] || 0) + Number(m[2]) / Number(m[3]) : Number(t); };
+    const flux = [];
+    const fkey = Object.keys(secs).find(k => /^flux\s*tubes?$/i.test(k));
+    if (fkey) secs[fkey].forEach(x => {
+      const m = /^\s*(\d+(?:\.\d+)?|\d+\/\d+)\s*(?:"|\u201d)?\s*OD\s+(\d+(?:\.\d+)?|\d+\/\d+)\s*(?:"|\u201d)?\s*ID\s*[xX\u00d7]\s*(\d+(?:\.\d+)?)/i.exec(x.name);
+      const lbp = x.lb > 0 ? x.lb : (x.f > 0 && x.w > 0 ? x.f / x.w : 0);
+      if (!m || !(lbp > 0) || !(x.w > 0)) return;
+      const lb6 = Math.round(lbp * 1e6) / 1e6, od = fnum(m[1]), id = fnum(m[2]), L = Number(m[3]);
+      flux.push({ name: x.name, grp: 'Flux Tubes', lb: lb6, L, kg: r9(lb6 / 0.45359237), w: x.w, d: [od, L], id, q: x.q });
+    });
     const blocks = [];
     [['Blocks', 'PFR blocks'], ['PF Blocks', 'PF Blocks'], ['SEC', 'SEC'], ['PFR-N Blocks', 'PFR-N Blocks'], ['ISO Blocks', 'ISO Blocks']]
       .forEach(([s, g]) => { if (secs[s]) blocks.push(...pick(s, 3, g)); });
     if (!blocks.length) throw new Error('No block prices found');
-    return { prices_blocks: blocks, prices_rods: pick('Extruded rods', 2), prices_rounds: pick('PDF-N Molded Rounds', 2) };
+    return { prices_blocks: blocks, prices_rods: pick('Extruded rods', 2).concat(flux), prices_rounds: pick('PDF-N Molded Rounds', 2) };
   }
 
   /* ---------- Parma M Aged Report (sheet "Data") ---------- */

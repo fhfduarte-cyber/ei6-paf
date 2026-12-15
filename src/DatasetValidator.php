@@ -70,6 +70,12 @@ final class DatasetValidator
             if ($dims === 3) {
                 $o['grp'] = self::s($r['grp'] ?? null, $k, 'grp', 40);
             }
+            if ($dims === 2 && array_key_exists('grp', $r)) {   // Flux Tubes are listed in the Rods prices with group "Flux Tubes" (and their ID in inches)
+                $o['grp'] = self::s($r['grp'], $k, 'grp', 40);
+                if (array_key_exists('id', $r)) {
+                    $o['id'] = self::n($r['id'], $k, 'ID', 0, 100000, false);
+                }
+            }
             $o['lb'] = self::n($r['lb'] ?? null, $k, 'price per lb', 0, 10000, false);
             if ($dims === 2) {
                 $o['L'] = self::n($r['L'] ?? null, $k, 'L', 0, 100000, false);
