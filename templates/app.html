@@ -380,10 +380,11 @@ select{background:var(--surface-2);color:var(--fg);border:1px solid var(--line-s
 .pafgrid input,.paftab input{width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface-2);color:var(--fg);padding:8px;font:inherit}
 .pafgrid input:focus,.paftab input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-soft)}
 
-.paftab{width:auto;border-collapse:separate;border-spacing:0 6px}
+.paftab{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0 6px}
 .paftab th{text-align:left;font-size:12px;color:var(--fg-muted);font-weight:500;padding:0 4px}
-.paftab td{padding:0 4px}.paftab td:first-child input{width:260px}.paftab td:nth-child(2) input,.paftab td:nth-child(3) input,.paftab td:nth-child(4) input{width:140px}
+.paftab td{padding:0 4px}
 .paftab td.act{width:90px;white-space:nowrap}
+.paftab th:nth-child(1){width:38%}.paftab th:nth-child(2),.paftab th:nth-child(3){width:20%}.paftab th:nth-child(4){width:16%}.paftab th:nth-child(5){width:90px}
 .paftab button{all:unset;box-sizing:border-box;cursor:pointer;width:30px;height:30px;text-align:center;line-height:28px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface-2);color:var(--fg);font-size:16px}
 .paftab button:hover{border-color:var(--brand);color:var(--brand)}
 .paftab button:focus-visible,.pbtn:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
@@ -939,7 +940,7 @@ function dgFit(cat,spec,r){
     const s=[...d].sort((a,b)=>a-b);
     return spec.ss.every(q=>s.every((x,i)=>x>=q[i]-DG_TOL))?s[0]*s[1]*s[2]:null;
   }
-  if(c===cat||(cat==='RD'&&c==='EL')) return (d[0]>=spec.od-DG_TOL&&d[1]>=spec.L-DG_TOL)?Math.PI/4*d[0]*d[0]*d[1]:null;
+  if(c===cat||(cat==='RD'&&(c==='EL'||c==='FL'))) return (d[0]>=spec.od-DG_TOL&&d[1]>=spec.L-DG_TOL)?Math.PI/4*d[0]*d[0]*d[1]:null;
   if(c==='CL'&&r[4].toUpperCase().startsWith(cat)){
     const d1=d[0],l1=d[1],D2=d[2],l2=d[3];
     const inLarge=spec.od<=D2+DG_TOL&&spec.L<=l2+DG_TOL, fromSmall=spec.od<=d1+DG_TOL&&spec.L<=l1+l2+DG_TOL;
@@ -951,6 +952,7 @@ function dgSize(r){
   const f=x=>Lc(x*25.4,1), c=r[1], d=r[2];
   if(c==='BL')return `${f(d[0])} × ${f(d[1])} × ${f(d[2])}`;
   if(c==='CL')return `ø${f(d[0])} × ${f(d[1])} + ø${f(d[2])} × ${f(d[3])}`;
+  if(c==='FL')return `ø${f(d[0])} × ${f(d[1])} · ID ${f(d[2])}`;
   return `ø${f(d[0])} × ${f(d[1])}`;
 }
 /* A card is only offered when the whole calculation works with it as the Feedstock (all demands, mixed groups, collars), not just when V'' fits its volume. */
@@ -1227,7 +1229,7 @@ function dgUpdate(cat,spec){
     spec={od:spec.od/25.4,L:spec.L/25.4,Q:spec.Q,txt:`ø${Lc(spec.od,0)} × ${Lc(spec.L,0)} ${LUl()} × ${spec.Q} pcs`};
     spec.vol=Math.PI/4*spec.od*spec.od*spec.L*spec.Q;
   }
-  const fams=[...new Set(DIGGER_DATA.filter(r=>r[1]===cat||(cat==='RD'&&r[1]==='EL')||(cat==='BL'&&r[1]==='EL')||(r[1]==='CL'&&r[4].toUpperCase().startsWith(cat))).map(r=>r[4]))].sort();
+  const fams=[...new Set(DIGGER_DATA.filter(r=>r[1]===cat||(cat==='RD'&&(r[1]==='EL'||r[1]==='FL'))||(cat==='BL'&&r[1]==='EL')||(r[1]==='CL'&&r[4].toUpperCase().startsWith(cat))).map(r=>r[4]))].sort();
   if(DG.fam[cat]&&!fams.includes(DG.fam[cat]))DG.fam[cat]='';
   const best=[[],[]], usedO=lotsUsedElsewhere(cat);
   DIGGER_DATA.forEach(r=>{
@@ -4325,10 +4327,14 @@ platBoot();
       const qty = num(val(ws.getCell(r, head['qty on hand'])));
       if (!(qty > 0)) continue;
       const lot = norm(val(ws.getCell(r, head['lot #'])));
-      const m = /(?:^|[\s-])(BL|RD|RN|CL|EL)\s*-?\s*(?=[\d(])(.*)$/.exec(lot.replace(/[\u2013\u2014]/g, '-'));
+      const lotD = lot.replace(/[\u2013\u2014]/g, '-');
+      /* Flux Tubes: lot "... FL - TB - OD x ID x length - FLUX ..." (Nominal and Offall) -> category FL, dimensions [OD, length, ID] (the Rods tab uses OD and length) */
+      const fl = /flux/i.test(desc) ? new RegExp('(?:^|[\\s-])FL\\s*-\\s*(?:TB\\s*-\\s*)?' + N + X + N + X + N, 'i').exec(lotD) : null;
+      const m = fl ? ['', 'FL', ''] : /(?:^|[\s-])(BL|RD|RN|CL|EL)\s*-?\s*(?=[\d(])(.*)$/.exec(lotD);
       if (!m) continue;
       const cat = m[1], rest = m[2]; let d = null, mm;
-      if (cat === 'BL') { mm = reBL.exec(rest); d = mm && mm.slice(1).map(frac); }
+      if (cat === 'FL') d = [frac(fl[1]), frac(fl[3]), frac(fl[2])];
+      else if (cat === 'BL') { mm = reBL.exec(rest); d = mm && mm.slice(1).map(frac); }
       else if (cat === 'CL') { mm = reCL.exec(rest); d = mm && mm.slice(1).map(frac); if (d && d[0] > d[2]) d = [d[2], d[3], d[0], d[1]]; }
       else if (cat === 'EL') {   /* Electrodes: OD x length. When the lot also has a size in parentheses ("Usable" or not), that one is the size used */
         mm = new RegExp('\\([^)]*?' + N + X + N, 'i').exec(rest) || re2.exec(rest) || new RegExp('^' + N + '\\s*-\\s*' + N + '(?=\\s*-\\s*EL\\b)', 'i').exec(rest);   // "EL-12-36-EL-254" = 12 x 36
@@ -4340,7 +4346,7 @@ platBoot();
       const age = /under\s*1/.test(ag) ? 1 : /over\s*3/.test(ag) ? 4 : /over\s*2/.test(ag) ? 3 : /over\s*1/.test(ag) ? 2 : 0;
       /* Electrodes: every line is ONE piece (Qty On Hand is its weight in lb, Unit Cost is $/lb): the piece cost is Qty x Unit Cost */
       const isEL = cat === 'EL';
-      rows.push([/offall|scrap/i.test(desc) ? 1 : 0, cat, d, lot, desc.replace(/\s*(NOMINAL STOCK|OFFALL|SCRAP)\s*$/i, '').trim(), isEL ? 1 : qty, norm(val(ws.getCell(r, head['location']))), isEL ? Math.round(qty * cost * 100) / 100 : cost, age]);
+      rows.push([/offall|scrap/i.test(desc) ? 1 : 0, cat, d, lot, cat === 'FL' ? 'Flux Tubes' : desc.replace(/\s*(NOMINAL STOCK|OFFALL|SCRAP)\s*$/i, '').trim(), isEL ? 1 : qty, norm(val(ws.getCell(r, head['location']))), isEL ? Math.round(qty * cost * 100) / 100 : cost, age]);
     }
     if (!rows.length) throw new Error('No usable stock rows found in the Parma "Data" sheet');
     return { source: srcName || 'Parma M Aged Report', rows };
