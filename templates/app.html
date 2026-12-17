@@ -3265,7 +3265,7 @@ function snapTake(){
     v[el.id]=el.type==='checkbox'?el.checked:(UK[el.id]?{b:el.dataset.base}:el.value)});
   const tab=TABS.find(k=>!$('tab-'+k).hidden)||'blocks';
   return jclone({v,tab,state:{mat:state.mat,sel:state.sel,view:state.view},rstate:{mat:rstate.mat,view:rstate.view},qstate:{mat:qstate.mat,price:qstate.price,view:qstate.view},
-    NOTE:($('part-note')||{}).value||'',MCH:window.__MCH||{},OM:window.__OM||{},XC:window.__XC||{},DV:window.__DEVOV||{},DG:{fam:DG.fam,env:DG.env,applied:DG.applied||null,lot:DG.lot,man:DG.man||{},mf:DG.mf||{},mfKey:encKeys(DG.mfKey),combo:DG.combo||{},ckey:encKeys(DG.ckey)}});
+    RM:{r:(document.querySelector('input[name=rmode]:checked')||{}).value||'rod',q:(document.querySelector('input[name=qmode]:checked')||{}).value||'round'},NOTE:($('part-note')||{}).value||'',MCH:window.__MCH||{},OM:window.__OM||{},XC:window.__XC||{},DV:window.__DEVOV||{},DG:{fam:DG.fam,env:DG.env,applied:DG.applied||null,lot:DG.lot,man:DG.man||{},mf:DG.mf||{},mfKey:encKeys(DG.mfKey),combo:DG.combo||{},ckey:encKeys(DG.ckey)}});
 }
 /* Saved states come from the database / a file: coerce them before they ever reach a template string.
    Only the free-text fields (v = vendor, n = quote #, o = notes) may keep special characters; they are never put in markup. */
@@ -3283,6 +3283,8 @@ function snapPut(S0_){
   { const pn=$('part-note'); if(pn){pn.value=typeof S.NOTE==='string'?S.NOTE:''; noteGrow(pn)} }
   Object.entries(S.v).forEach(([id,val])=>{const el=$(id);if(!el)return;
     if(el.type==='checkbox')el.checked=!!val; else if(UK[id])el.dataset.base=(val&&val.b!=null)?val.b:''; else el.value=val});
+  /* Rods/Tubes and Rounds/Tubes (radio buttons, no id): each part keeps its own demand type; a part saved before this existed is a plain Rod/Round */
+  { const RMv=(S.RM&&typeof S.RM==='object')?S.RM:{}; [['rmode',RMv.r,'rod'],['qmode',RMv.q,'round']].forEach(([n,v,d])=>{const el=document.querySelector('input[name='+n+'][value='+(v==='tube'?'tube':d)+']'); if(el)el.checked=true}) }
   if(S.v.bStrat===undefined&&$('bStrat'))$('bStrat').value='offall';
   setUnits(UNIT.us,true);
   state.mat=S.state.mat;state.sel=S.state.sel;state.hi=-1;state.view=S.state.view;
