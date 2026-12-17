@@ -3232,6 +3232,11 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
   para('Price per piece = Quoted Price + packaging per piece (the packaging total divided by the Quoted Quantity). Final margin = 1 − (material piece cost + machining at the Quoted Quantity + packaging, per piece) ÷ price per piece. Price basis: EXW Parma-OH.',{sz:8});
   para('All values come from the calculator at the time of generation; weights and prices follow the display units above (the calculation itself is metric).',{sz:8});
 
+  /* Notes typed on this part's page: last block of the sheet, yellow cell as wide as the blue bands */
+  band('Notes');
+  { const nt=String(meta.note||''), ce=put(y,X0,X1,nt,{fill:'FFFFF2CC',sz:10,color:XC.fg,border:box(XC.line)}); ce.alignment={vertical:'top',horizontal:'left',wrapText:true,indent:0};
+    ws.getRow(y).height=Math.max(34,nt.split('\n').reduce((a,l)=>a+lines(l||' ',width(X0,X1)),0)*13+6); y++ }
+
   /* no sheet protection: sections 2, 3 and 4 must be groupable / collapsible (Excel blocks the outline buttons on a protected sheet) */
   ws.pageSetup.printArea=`A1:J${y}`;
   return {sheet:sheetName,price:`G${priceRow}`,margin:`G${priceRow+1}`,qq:`D${rq}`,qp:`D${rp}`,tab:tabName,part:partName};
@@ -3400,7 +3405,7 @@ async function pafGenerate(op){ const OPX=op===true, opRes=[]; if(OPX&&!(PAF.pro
       const keys=tab==='blocks'?(document.querySelector('.mfin[data-k="b0"]')?['b0','b1']:['b']):tab==='rods'?['r']:['q'];
       for(let j=0;j<keys.length;j++){
         const nm=pafLabel(i)+(keys.length>1?(j?' II':' I'):''), sheet=uniq(nm), dim=pafDem(tab,keys[j]);
-        const r=await pafAddSheet(wb,tab,keys[j],{paf:PAF.no,cust:PAF.cust,date:PAF.date,partNo:nm,desc:p.desc,grade:p.grade||'',quoted:p.quoted||''},sheet);
+        const r=await pafAddSheet(wb,tab,keys[j],{paf:PAF.no,cust:PAF.cust,date:PAF.date,partNo:nm,desc:p.desc,grade:p.grade||'',quoted:p.quoted||'',note:($('part-note')||{}).value||''},sheet);
         rows.push({...r,no:nm,desc:p.desc,dim,grade:p.grade||'',quoted:p.quoted||''});
       }
     }
@@ -3425,6 +3430,11 @@ async function pafGenerate(op){ const OPX=op===true, opRes=[]; if(OPX&&!(PAF.pro
       cp(y,10,10,{formula:`IF(ISNUMBER(${q}${r.margin}),${q}${r.margin},"")`},{line:true,h:'right',nf:'0.0%'});
       cover.getRow(y).height=20; cover.getCell(y,2).value={text:r.no,hyperlink:`#'${r.sheet}'!A1`};cover.getCell(y,2).font={name:'Arial',size:10,bold:true,color:{argb:B},underline:true};y++});
     y++;cp(y,2,10,'The prices on this page follow the white cells of each Part # sheet (quote simulation); change them there. Each sheet also holds the cutting plan, Offall memorial, material and machining cost.',{color:M,sz:9});cover.getRow(y).height=28;
+    /* Notes typed on the PAF page: below everything, yellow cell as wide as the blue header */
+    y+=2; cp(y,2,10,'NOTES',{fill:B,color:W,b:true,wrap:false}); cover.getRow(y).height=22; y++;
+    { const nt=String(PAF.note||''); const ce=cp(y,2,10,nt,{fill:'FFFFF2CC'}); ce.alignment={vertical:'top',horizontal:'left',wrapText:true};
+      for(let c=2;c<=10;c++)cover.getCell(y,c).border={top:{style:'thin',color:{argb:L}},left:{style:'thin',color:{argb:L}},bottom:{style:'thin',color:{argb:L}},right:{style:'thin',color:{argb:L}}};
+      cover.getRow(y).height=Math.max(34,nt.split('\n').reduce((a,l)=>a+Math.max(1,Math.ceil(l.length*1.1/150)),0)*14+6); }
     if(OPX)opCompareSheet(wb,rows,opRes);
     const buf=await wb.xlsx.writeBuffer();
     XL3=false; snapPut(saved); PAF.live=keep;
