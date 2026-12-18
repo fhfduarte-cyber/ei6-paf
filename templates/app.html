@@ -844,7 +844,7 @@ const stockMsg=m=>noStock(m)?`<div class="sample" role="alert">Not in stock: "${
 /* Machining steps offered in the Machine cost drop list (Parma work centres, without the "Parma-" prefix). A step saved earlier under another name stays selectable. */
 const MACH_STEPS=['FRIGGI','SAW','WELLS','MANUAL','HAWKER','SM LATHE','MED LATHE','LG LATHE','CORING','SM MILL','LG MILL','HR MILL','SANDER','AUTOCLAVE','BAKING','GLUE & BAKING'];
 const COMBINED_ON=false;   // Combined order (Blocks, Part II): code kept, switched off. Set true and remove `hidden` from the #d2on label to bring it back.
-const LEAD_TIMES={asof:'12/14/26',rows:[['Small mill','2-4 weeks'],['Medium mill','2-4 weeks'],['Large mill','2-4 weeks'],['Small lathe','4-6 weeks'],['Medium lathe','8-10 weeks'],['Large lathe','4-6 weeks'],['Saw','3-5 weeks']]};   // Parma machining lead times (as supplied)
+const LEAD_TIMES={asof:'12/18/26',rows:[['Small mill','2-4 weeks'],['Medium mill','6-8 weeks'],['Large mill','6-8 weeks'],['Small lathe','4-6 weeks'],['Medium lathe','6-8 weeks'],['Large lathe','4-6 weeks'],['Saw','3-5 weeks']]};   // Parma machining lead times (as supplied)
 const PACK_PAD=25.4, CRATE_ADJ=100;   // packaging: mm added to every dimension of the piece (1" of foam) / to every dimension of the crate (listed sizes + 100 mm)
 const PACKS_DATA=[
  {n:'PL1',t:'Basic protection',lim:50,hand:'Loaded by hand · box truck · direct delivery, no LTL',prof:'Durable product, low damage risk, local or short-distance transport.',
