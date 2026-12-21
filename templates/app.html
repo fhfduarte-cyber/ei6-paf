@@ -176,6 +176,7 @@ body.no-dl .rpt-btn{display:none}
 .mfin .qt .pkr select,.mfin .qt .pos select{width:auto;flex:1 1 auto;min-width:0;max-width:210px;font-size:12px}.mfin .qt .fnote{margin-top:2px}.mfin .qt .ltt{margin-top:12px;padding-top:8px;border-top:1px solid rgba(255,255,255,.18);font:600 11px var(--font-ui);letter-spacing:.06em;text-transform:uppercase;opacity:.85}.mfin .qt .ltr input{text-align:left}.mfin .qt .ltr .pkg{margin-left:8px;font:500 11px var(--font-ui);padding:3px 9px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);color:var(--brand);cursor:pointer;white-space:nowrap}
 .ltab{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:6px}.ltab td{padding:7px 4px;border-bottom:1px solid var(--line)}.ltab td:last-child{text-align:right}
 .mfin .qt input.pn{width:56px}
+.mfin .pkb{border-top:0;padding-top:0;padding-bottom:18px;margin-bottom:12px;gap:8px;border-bottom:1px solid color-mix(in srgb,var(--brand-ink) 35%,transparent)}.mfin .pkb .pkt{margin-top:8px}.mfin .pkb .pki .d{opacity:.7}.mfin .pkb input[type=checkbox]{width:auto;accent-color:var(--brand-ink)}.mfin .pkb .pkt:empty{display:none}
 .mfin .qt .d{font-size:11px;opacity:.8;text-align:left;white-space:nowrap}
 .mfin .qt .tot{border-top:1px solid color-mix(in srgb,var(--brand-ink) 35%,transparent);padding-top:8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .mfin .qt .tot .t{font-size:12px;letter-spacing:.08em;text-transform:uppercase}
@@ -2643,7 +2644,7 @@ document.addEventListener('change',e=>{const t=e.target;if(t&&t.dataset&&t.datas
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-omb]');if(!b)return;const box=b.closest('.quotes'),tb=b.closest('tbody'),ref=tb.dataset.st,f=qS(ref),j=+b.closest('tr').dataset.j;
   if(b.dataset.omb==='add'){if(f.r.length<10)f.r.push({v:'',p:'',d:''})}else{f.r.splice(j,1);if(f.s===j)f.s=0;else if(f.s>j)f.s--}
   qFill(box);qAfter(ref)});
-function mchSt(k){const M=(window.__MCH=window.__MCH||{});const m=M[k]||(M[k]={rate:'90',steps:[0,1,2,3].map(()=>({s:'',su:'',t:''})),q:[1,10,20,100],mg:'30',qq:'',qp:'',pk:'',po:'',lt:'',pn:'1',fr:'',out:false,oqs:{r:[{v:'',p:'',d:''}],s:0}})
+function mchSt(k){const M=(window.__MCH=window.__MCH||{});const m=M[k]||(M[k]={rate:'90',steps:[0,1,2,3].map(()=>({s:'',su:'',t:''})),q:[1,10,20,100],mg:'30',qq:'',qp:'',pk:'',po:'',lt:'',pn:'',pi:'1',fr:'',out:false,oqs:{r:[{v:'',p:'',d:''}],s:0}})
   return m;}
 function mchDone(r){return r.s!==''&&r.su!==''&&r.t!==''}
 function mchHTML(k,title){
@@ -2677,9 +2678,9 @@ function packPiece(k){
 /* Most pieces of a×b×c (mm) that go in a crate: any orientation, grid packing. */
 function packFit(d,box){let best=0;for(const p of PERMS)best=Math.max(best,box.reduce((n,b,i)=>n*Math.floor((b+CRATE_ADJ+1e-6)/d[p[i]]),1));return best}
 /* Every size option of a level with its pieces per crate (size and weight limit), crates for the Quoted Quantity and total cost; best = cheapest. */
-function packPlan(k,lv){
+function packPlan(k,lv,qx){
   const pc=packPiece(k); if(!pc)return null;
-  const L=PACKS()[lv], q=Math.round(parseFloat(mchSt(k).qq)), d=pc.d.map(x=>x+PACK_PAD);
+  const L=PACKS()[lv], q=Math.round(qx===undefined?parseFloat(mchSt(k).qq):qx), d=pc.d.map(x=>x+PACK_PAD);
   const perW=pc.kg>0?Math.floor(L.limKg/pc.kg+1e-9):Infinity;
   const opts=L.opts.map((o,i)=>{
     const perD=o.box?packFit(d,o.box):Infinity, per=Math.min(perD,perW), ok=per>=1&&isFinite(per);
@@ -2690,11 +2691,22 @@ function packPlan(k,lv){
   return {L,pc,q,opts,best,wFail:opts.every(x=>x.wFail||x.sizeFail)&&opts.some(x=>x.wFail),perW};
 }
 /* Option in use for a calculator key: the chosen one, else the cheapest that fits (else the first). */
-function packChoice(k){
-  const m=mchSt(k); if(m.pk===''||!PACKS()[+m.pk])return null;
-  const lv=+m.pk, L=PACKS()[lv], pl=packPlan(k,lv);
+/* PAFs saved before packaging became a cost have no 'pi' field: they keep the old rule (packaging added on top of the Quoted Price) */
+function pkLeg(k){return mchSt(k).pi===undefined}
+function packOn(k){const m=mchSt(k);return m.pk!==''&&!!PACKS()[+m.pk]&&m.pi!=='0'}
+function packChoice(k,qx){
+  const m=mchSt(k); if(!packOn(k))return null;
+  const lv=+m.pk, L=PACKS()[lv], pl=packPlan(k,lv); /* the option is chosen once (cheapest for the Quoted Quantity) and used for every quantity column */
   let i=m.po!==''&&L.opts[+m.po]?+m.po:(pl&&pl.best?pl.best.i:0);
   return {lv,i,L,o:L.opts[i],pl,auto:!(m.po!==''&&L.opts[+m.po])};
+}
+/* Packaging for q pieces of a calculator key: option in use, number of crates/boxes, total and cost per piece (the Qty field overrides the count for the Quoted Quantity only). Not on: pp = 0. Does not fit: pp = NaN. */
+function packAt(k,q){
+  const c=packChoice(k,q); if(!c)return {c:null,nc:0,tot:0,pp:0,per:0};
+  if(!(q>0))return {c,nc:NaN,tot:NaN,pp:NaN,per:0};
+  const m=mchSt(k), ov=parseFloat(m.pn), x=c.pl&&c.pl.opts[c.i];
+  let nc=NaN; if(pkLeg(k))nc=Math.max(1,ov||1); else if(ov>0&&Math.abs(q-parseFloat(m.qq))<1e-9)nc=ov; else if(x&&x.ok)nc=Math.ceil(q/x.per-1e-9);
+  return {c,nc,tot:nc*c.o.c,pp:nc*c.o.c/q,per:x&&x.ok?x.per:0};
 }
 function packXl(c){return c.L.n+(c.o.in?' · '+c.o.n+' ('+c.o.in.join('×')+' in)':' · box')}
 /* Suggestion text for the level selected: option, crates for the Quoted Quantity and pieces per crate. */
@@ -2733,19 +2745,19 @@ function leadGuide(){
   document.body.appendChild(o); o.querySelector('.pgx').focus();
 }
 function qtCalc(k){
-  const m=mchSt(k), q=parseFloat(m.qq), qp=parseFloat(m.qp), n=Math.max(1,parseFloat(m.pn)||1), fr=0;
-  const pch=packChoice(k), pk=pch?pch.o.c*n:0, ok=q>0;
-  const pp=ok?pk/q:0, fp=ok?fr/q:0, tot=ok&&qp>=0&&isFinite(qp)?qp+pp+fp:NaN;
+  const m=mchSt(k), q=parseFloat(m.qq), qp=parseFloat(m.qp), ok=q>0;
+  const pa=ok?packAt(k,q):{c:null,nc:0,tot:0,pp:0}, pp=pa.pp, pk=pa.tot;
   const P=(window.__MCHP&&window.__MCHP[k])||[], rate=parseFloat(m.rate)||0;
   const mach=ok?mchTotAt(k,q):NaN, cost=P.length?P[0].c+mach:NaN;
-  return {q,qp,pk,pp,fr,fp,tot,ok,label:fr>0?'Delivered':'EXW Parma-OH',im:ok&&qp>0&&isFinite(cost)?(1-cost/qp)*100:NaN,fm:isFinite(tot)&&tot>0&&isFinite(cost)?(1-(cost+pp+fp)/tot)*100:NaN};
+  /* the Quoted Price already carries the packaging: it is a cost (after material and machining) that the margin covers */
+  const lg=pkLeg(k), tot=ok&&qp>=0&&isFinite(qp)?(lg?qp+pp:qp):NaN;
+  return {q,qp,pk,pp,nc:pa.nc,tot,ok,lg,label:'EXW Parma-OH',fm:isFinite(tot)&&tot>0&&isFinite(cost)&&isFinite(pp)?(1-(cost+pp)/tot)*100:NaN};
 }
 function qtUpd(el,k){
   const c=qtCalc(k), d2=n=>'$ '+nf(n,2), $q=x=>el.querySelector(x);
   const sh=v=>isFinite(c.tot)&&c.tot>0?' · '+nf(v/c.tot*100,1)+'%':'';
-  const pkSel=mchSt(k).pk, pch=packChoice(k); $q('.ps').textContent=packSug(k); $q('.pql').textContent=pkSel===''?'Qty':'Qty · '+PACKS()[+pkSel].n; $q('.pos').hidden=!pch||pch.L.opts.length<2; if(pch&&pch.L.opts.length>1){const so=$q('select[data-f=po]'); so.options[0].textContent=pch.auto?'Auto · cheapest ('+pch.o.n+')':'Auto · cheapest fit'; so.value=mchSt(k).po}
-  $q('.pd').textContent=c.ok&&c.pk?d2(c.pp)+'/pc'+sh(c.pp):''; 
-  $q('.im').textContent=isFinite(c.im)?' · margin '+nf(c.im,1)+'%':'';
+  const pkSel=mchSt(k).pk, pch=packChoice(k); $q('.ps').textContent=packOn(k)?packSug(k):(pkSel!==''?'Packaging cost not included':''); $q('.pql').textContent=pkSel===''?'Qty':'Qty · '+PACKS()[+pkSel].n; $q('.pos').hidden=!pch||pch.L.opts.length<2; if(pch&&pch.L.opts.length>1){const so=$q('select[data-f=po]'); so.options[0].textContent=pch.auto?'Auto · cheapest ('+pch.o.n+')':'Auto · cheapest fit'; so.value=mchSt(k).po}
+  $q('.pd').textContent=c.ok&&packOn(k)?(isFinite(c.pp)?(c.lg?'Packaging added to the price: ':'Packaging in the cost: ')+d2(c.pp)+'/pc'+sh(c.pp):'Packaging does not fit: see the suggestion above'):'';
   $q('.fm').textContent=isFinite(c.fm)?nf(c.fm,1)+'%':'—'; $q('.tl').textContent=c.label; $q('.tv').textContent=isFinite(c.tot)?d2(c.tot):'—';
 }
 function mchFin(k){
@@ -2757,18 +2769,21 @@ function mchFin(k){
   const ok=isFinite(mg)&&mg<100, ms=[-10,-5,0,5,10], d2=n=>'$ '+nf(n,2), pc=v=>nf(v,1).replace(/\.0$/,'')+'%';
   const tab=p=>`<div class="wrapt">${p.l?`<p class="sub"><b>${p.l}</b></p>`:''}<table><thead><tr><th>Margin</th>${qs.map(n=>`<th>${n?n+' pcs':(fixed?'Quoted qty':'—')}</th>`).join('')}</tr></thead><tbody>${ms.map(d=>{
     const g=ok?mg+d:NaN, bad=!(g<100);
-    return `<tr class="${d===0?'base':''}"><td>${isFinite(g)?pc(g):'—'}${d?` <small>(${d>0?'+':'−'}${Math.abs(d)})</small>`:''}</td>${qs.map((n,i)=>{const v=(p.c+mach[i])/(1-g/100);return `<td>${!bad&&(n||fixed)&&isFinite(v)?d2(v):'—'}</td>`}).join('')}</tr>`}).join('')}</tbody></table></div>`;
+    return `<tr class="${d===0?'base':''}"><td>${isFinite(g)?pc(g):'—'}${d?` <small>(${d>0?'+':'−'}${Math.abs(d)})</small>`:''}</td>${qs.map((n,i)=>{const v=(p.c+mach[i]+(pkLeg(k)?0:packAt(k,qs[i]).pp))/(1-g/100);return `<td>${!bad&&(n||fixed)&&isFinite(v)?d2(v):'—'}</td>`}).join('')}</tr>`}).join('')}</tbody></table></div>`;
   const keep=document.activeElement&&document.activeElement.id==='mg-'+k;
-  if(!el.querySelector('.mg')){el.innerHTML=`<span class="l">Final price${el.dataset.t?' · '+el.dataset.t:''}</span><div class="mg"><label for="mg-${k}">Margin</label><input id="mg-${k}" type="number" step="any" max="99.9" value="${m.mg}"><span>%</span></div><div class="mgt"></div><div class="qt"><div class="r"><label for="qq-${k}">Quoted Quantity</label><input id="qq-${k}" data-f="qq" type="number" min="1" step="1" value="${m.qq}" placeholder="pcs"><span class="d">pcs</span></div><div class="r"><label for="qp-${k}">Quoted Price</label><input id="qp-${k}" data-f="qp" type="number" min="0" step="any" value="${m.qp}" placeholder="$ /pc"><span class="d">$ /pc<span class="im"></span></span></div><div class="r pkr"><label for="pk-${k}">Packaging</label><select id="pk-${k}" data-f="pk" aria-label="Packaging level"><option value="">None</option>${PACKS().map((p,i)=>`<option value="${i}" ${String(m.pk)===String(i)?'selected':''}>${p.n} · ${p.t}</option>`).join('')}</select><button type="button" class="pkg" data-guide title="Quick packaging guide: levels, sizes and prices">Guide</button></div><div class="r pos" hidden><label for="po-${k}">Size</label><select id="po-${k}" data-f="po" aria-label="Crate size option"><option value="">Auto · cheapest fit</option>${PACKS()[Math.max(0,+m.pk)||0].opts.map((o,i)=>`<option value="${i}">${o.lab}</option>`).join('')}</select></div><div class="r pkq"><label class="pql" for="pn-${k}">Qty</label><input id="pn-${k}" class="pn" data-f="pn" type="number" min="1" step="1" value="${m.pn}" aria-label="Number of crates" title="Number of crates of the selected packaging"><span class="d ps"></span></div><div class="r pkd"><span class="d pd"></span></div><div class="tot"><span class="t">Price per piece · <span class="tl">EXW Parma-OH</span></span><b class="tv">—</b></div><div class="r fmr"><label>Final margin</label><b class="fm num">—</b></div><span class="s fnote">Price = (Material piece cost + Machining total per pc) ÷ (1 − Margin). Rows: margin −10, −5, defined, +5, +10 points.</span><div class="ltt">Lead Time</div><div class="r ltr"><label for="lt-${k}">Lead time</label><input id="lt-${k}" data-f="lt" type="text" inputmode="decimal" maxlength="40" value="${escLT(ltNum(m.lt))}" placeholder="e.g. 4-6" autocomplete="off" aria-label="Lead time in weeks"><span class="d">week(s)</span><button type="button" class="pkg" data-lead title="Parma machining lead times">Lead-times</button></div></div>`;
-    el.addEventListener('input',e=>{const f=e.target.dataset.f; if(f==='mg'||!f){if(e.target.id==='mg-'+k){m.mg=e.target.value;mchFin(k)}return} m[f]=e.target.value; if(f==='qq'&&(omOn(k)||m.out)){mchFin(k);return} qtUpd(el,k)});
-    el.addEventListener('change',e=>{const f=e.target.dataset.f;if(f==='pk'){m.pk=e.target.value;m.po='';const so=el.querySelector('select[data-f=po]');if(m.pk!==''){so.length=1;PACKS()[+m.pk].opts.forEach((o,i)=>so.add(new Option(o.lab,i)))}qtUpd(el,k)}else if(f==='po'){m.po=e.target.value;qtUpd(el,k)}});
+  if(!el.querySelector('.mg')){el.innerHTML=`<div class="qt pkb"><div class="r pkr"><label for="pk-${k}">Packaging</label><select id="pk-${k}" data-f="pk" aria-label="Packaging level"><option value="">None</option>${PACKS().map((p,i)=>`<option value="${i}" ${String(m.pk)===String(i)?'selected':''}>${p.n} · ${p.t}</option>`).join('')}</select><button type="button" class="pkg" data-guide title="Quick packaging guide: levels, sizes and prices">Guide</button></div><div class="r pki"><label for="pi-${k}">Include in cost</label><input id="pi-${k}" data-f="pi" type="checkbox" ${m.pi==='0'?'':'checked'} aria-label="Include the packaging cost"><span class="d">uncheck for no packaging cost</span></div><div class="r pos" hidden><label for="po-${k}">Size</label><select id="po-${k}" data-f="po" aria-label="Crate size option"><option value="">Auto · cheapest fit</option>${PACKS()[Math.max(0,+m.pk)||0].opts.map((o,i)=>`<option value="${i}">${o.lab}</option>`).join('')}</select></div><div class="r pkq"><label class="pql" for="pn-${k}">Qty</label><input id="pn-${k}" class="pn" data-f="pn" type="number" min="1" step="1" value="${m.pn}" aria-label="Number of crates" placeholder="auto" title="Optional: number of crates for the Quoted Quantity (blank = automatic)"><span class="d ps"></span></div><div class="pkt"></div></div><span class="l">Final price${el.dataset.t?' · '+el.dataset.t:''}</span><div class="mg"><label for="mg-${k}">Margin</label><input id="mg-${k}" type="number" step="any" max="99.9" value="${m.mg}"><span>%</span></div><div class="mgt"></div><div class="qt"><div class="r"><label for="qq-${k}">Quoted Quantity</label><input id="qq-${k}" data-f="qq" type="number" min="1" step="1" value="${m.qq}" placeholder="pcs"><span class="d">pcs</span></div><div class="r"><label for="qp-${k}">Quoted Price</label><input id="qp-${k}" data-f="qp" type="number" min="0" step="any" value="${m.qp}" placeholder="$ /pc"><span class="d">$ /pc</span></div><div class="r pkd"><span class="d pd"></span></div><div class="tot"><span class="t">Price per piece · <span class="tl">EXW Parma-OH</span></span><b class="tv">—</b></div><div class="r fmr"><label>Final margin</label><b class="fm num">—</b></div><span class="s fnote">Price = (Material piece cost + Machining total per pc + Packaging per pc) ÷ (1 − Margin). Final margin = 1 − (material + machining + packaging) ÷ Quoted Price. Rows: margin −10, −5, defined, +5, +10 points.</span><div class="ltt">Lead Time</div><div class="r ltr"><label for="lt-${k}">Lead time</label><input id="lt-${k}" data-f="lt" type="text" inputmode="decimal" maxlength="40" value="${escLT(ltNum(m.lt))}" placeholder="e.g. 4-6" autocomplete="off" aria-label="Lead time in weeks"><span class="d">week(s)</span><button type="button" class="pkg" data-lead title="Parma machining lead times">Lead-times</button></div></div>`;
+    el.addEventListener('input',e=>{const f=e.target.dataset.f; if(f==='mg'||!f){if(e.target.id==='mg-'+k){m.mg=e.target.value;mchFin(k)}return} if(f==='pi')return; m[f]=e.target.value; if(f==='qq'||f==='pn'){mchFin(k);return} qtUpd(el,k)});
+    el.addEventListener('change',e=>{const f=e.target.dataset.f;if(f==='pk'){m.pk=e.target.value;m.po='';const so=el.querySelector('select[data-f=po]');if(m.pk!==''){so.length=1;PACKS()[+m.pk].opts.forEach((o,i)=>so.add(new Option(o.lab,i)))}mchFin(k)}else if(f==='po'){m.po=e.target.value;mchFin(k)}else if(f==='pi'){m.pi=e.target.checked?'1':'0';mchFin(k)}});
     el.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-guide]'))packGuide(k);else if(e.target.closest&&e.target.closest('[data-lead]'))leadGuide()});
     }
   const prodv=window.__PRODMODE===true;
   el.querySelector('.mgt').innerHTML=(P.length&&!prodv)?P.map(tab).join(''):'';
+  {const pa=qs.map(n=>n>0?packAt(k,n):null), un=packOn(k)&&PACKS()[+m.pk].opts.length>1?'crate':'box';
+   el.querySelector('.pkt').innerHTML=(packOn(k)&&!prodv&&!pkLeg(k))?`<div class="wrapt"><table><thead><tr><th>Packaging cost</th>${qs.map(n=>`<th>${n?n+' pcs':(fixed?'Quoted qty':'—')}</th>`).join('')}</tr></thead><tbody><tr><td>${un}s</td>${pa.map(a=>`<td>${a&&isFinite(a.nc)?a.nc:'—'}</td>`).join('')}</tr><tr class="base"><td>$ per piece</td>${pa.map(a=>`<td>${a&&isFinite(a.pp)?d2(a.pp):'—'}</td>`).join('')}</tr></tbody></table></div>`:''}
   el.classList.toggle('prodv',prodv);
-  el.querySelectorAll('[data-f=qq],[data-f=qp],[data-f=pk],[data-f=po],[data-f=pn]').forEach(x=>{x.disabled=prodv});
-  {const fn=el.querySelector('.fnote');if(fn){if(fn.dataset.o===undefined)fn.dataset.o=fn.textContent;fn.textContent=prodv?'Production: quantity, price and packaging come from the locked quote. Final margin = 1 − (material + machining at the quoted quantity + packaging) ÷ price per piece.':fn.dataset.o}}
+  el.querySelectorAll('[data-f=qq],[data-f=qp],[data-f=pk],[data-f=po],[data-f=pn],[data-f=pi]').forEach(x=>{x.disabled=prodv});
+  {const pi=el.querySelector('.pki'); if(pi)pi.hidden=pkLeg(k)}
+  {const fn=el.querySelector('.fnote');if(fn){if(fn.dataset.o===undefined)fn.dataset.o=fn.textContent;fn.textContent=pkLeg(k)&&!prodv?'Price = (Material piece cost + Machining total per pc) ÷ (1 − Margin). Rows: margin −10, −5, defined, +5, +10 points. Price per piece = Quoted Price + packaging per piece (this PAF keeps the original rule).':prodv?'Production: quantity, price and packaging come from the locked quote. Final margin = 1 − (material + machining at the quoted quantity + packaging) ÷ price per piece.':fn.dataset.o}}
   qtUpd(el,k);
 }
 function mchRes(root,k){
@@ -3225,9 +3240,34 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
   y++;
   const mg=parseFloat(M.mg), mgOk=isFinite(mg)&&mg<100;
   const startBlue=y;
+  /* helpers for the white input cells */
+  const inp=(r,c1,c2,v,nf)=>put(r,c1,c2,v,{fill:XC.ink,color:XC.brand,b:true,h:'right',nf,unlock:!OPXS,border:box('FF9DB8DA')});
+  const lab=(r,t)=>put(r,X0,3,t,{color:XC.ink,sz:9,ind:1,wrap:false});
+  const note=(r,c1,v)=>put(r,c1,X1,v,{color:'FFCDDCF0',sz:9,wrap:false,ind:1});
+  const H=n=>`$K$${n}`, FR='0';
+  /* PACKAGING: a cost per piece, added after material and machining (pick None for no packaging cost) */
+  const LEG=pkLeg(mk);
+  const pcs0=parseFloat(M.qq)>0?parseFloat(M.qq):0;
+  const rk=y;blueRow(y,22);lab(y,'PACKAGING');inp(y,4,5,(()=>{const c=packChoice(mk,pcs0);return c?packXl(c):'None'})(),'@');put(y,6,6,'Qty:',{color:XC.ink,sz:9,h:'right'});inp(y,7,7,parseFloat(M.pn)>0?parseFloat(M.pn):null,'0.##');note(y,8,'optional: crates for the Quoted Qty');const PK=`$D$${rk}`,PN=`$G$${rk}`;y++;
+  { const sg=packOn(mk)?packSug(mk):''; if(sg){blueRow(y,16);note(y,X0,'Tool suggestion for '+PACKS()[+M.pk].n+': '+sg);y++} }
+  const ph=y;blueRow(y,18);put(y,X0,3,'Quantity',{color:'FFCDDCF0',b:true,sz:9,ind:1});
+  qs.forEach((q,i)=>put(y,4+i,4+i,q||'',{color:'FFCDDCF0',b:true,sz:9,h:'right',nf:'0" pcs"'}));
+  for(let c=2;c<=8;c++)ws.getCell(y,c).border={bottom:thin('FF6F93C4')};y++;
+  const pg=y;blueRow(y,18);put(y,X0,3,'Crates / boxes',{color:XC.ink,sz:9,ind:1}); y++;
+  const pp=y;blueRow(y,20);put(y,X0,3,'Packaging per piece',{color:XC.ink,b:true,sz:9,ind:1}); y++;
+  /* packaging options (lookup): name, cost, pieces per crate/box for this piece (size and weight limit) */
+  const rowsPk=[['None',0,1],...PACKS().flatMap((l,li)=>{const pl=packPlan(mk,li,0);return l.opts.map((o,i)=>{const x=pl&&pl.opts[i];return [packXl({L:l,o}),o.c,x&&x.ok?x.per:0]})})], po=y;
+  rowsPk.forEach((q,i)=>{blueRow(y,16);put(y,X0,3,i?'':'Packaging options  ($ per unit · pieces per unit)',{color:'FFCDDCF0',sz:8.5,ind:1,wrap:false,i:true});put(y,4,4,q[0],{color:'FFCDDCF0',sz:8.5,wrap:false});put(y,5,5,q[1],{color:'FFCDDCF0',sz:8.5,h:'right',nf:money});put(y,6,6,i?(q[2]>0?q[2]:'does not fit'):'',{color:'FFCDDCF0',sz:8.5,h:'right',nf:'0" pcs"'});y++});
+  const OPN=`$D$${po}:$D$${po+rowsPk.length-1}`, OPT=`$D$${po}:$F$${po+rowsPk.length-1}`;
+  ws.getCell(rk,4).dataValidation={type:'list',allowBlank:false,formulae:[OPN],showErrorMessage:true,errorTitle:'Packaging',error:'Pick one of the listed packaging options.'};
+  const PER=`IFERROR(VLOOKUP(${PK},${OPT},3,FALSE),0)`, PCOST=`IFERROR(VLOOKUP(${PK},${OPT},2,FALSE),0)`;
+  qs.forEach((q,i)=>{const c=LET(4+i);
+    put(pg,4+i,4+i,{formula:`IF(OR(${PK}="None",N(${c}$${ph})<=0),"",IF(AND(N(${PN})>0,${c}$${ph}=N($D$QQROW)),N(${PN}),IF(${PER}>0,ROUNDUP(${c}$${ph}/${PER},0),"")))`},{color:XC.ink,h:'right',sz:9,nf:'0'});
+    put(pp,4+i,4+i,{formula:`IF(${PK}="None",0,IF(AND(ISNUMBER(${c}$${pg}),N(${c}$${ph})>0),${c}$${pg}*${PCOST}/${c}$${ph},""))`},{color:XC.ink,b:true,h:'right',nf:money})});
+  blueRow(y,10);y++;
   blueRow(y,24);put(y,X0,X1,'FINAL PRICE'+(partName?'  ·  '+partName:''),{color:XC.ink,b:true,sz:12,wrap:false,ind:1});y++;
   if(!OPXS){
-  blueRow(y,18);put(y,X0,X1,`Margin ${isFinite(mg)?nf(mg,1).replace(/\.0$/,'')+'%':'-'}   ·   Price = (material piece cost + machining total per pc) ÷ (1 − margin)`,{color:'FFCDDCF0',sz:9,wrap:false,ind:1});y++;
+  blueRow(y,18);put(y,X0,X1,`Margin ${isFinite(mg)?nf(mg,1).replace(/\.0$/,'')+'%':'-'}   ·   Price = (material piece cost + machining total per pc${LEG?'':' + packaging per pc'}) ÷ (1 − margin)`,{color:'FFCDDCF0',sz:9,wrap:false,ind:1});y++;
   const mh=y;blueRow(y,20);
   put(y,2,2,'Margin',{color:'FFCDDCF0',b:true,sz:9,ind:1});put(y,3,3,'Δ pts',{color:'FFCDDCF0',b:true,sz:9,h:'right'});
   qs.forEach((q,i)=>put(y,4+i,4+i,q||'',{color:'FFCDDCF0',b:true,sz:9,h:'right',nf:'0" pcs"'}));
@@ -3237,45 +3277,32 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
     for(let c=2;c<=X1;c++)ws.getCell(y,c).fill=fill(bg);
     put(y,2,2,isFinite(g)&&g<100?g/100:'',{color:XC.ink,b:base,h:'left',nf:'0.0%',ind:1});
     put(y,3,3,d?(d>0?'+':'−')+Math.abs(d):'',{color:'FFCDDCF0',sz:9,h:'right'});
-    qs.forEach((q,j)=>{const c=LET(3+j);put(y,4+j,4+j,isFinite(g)&&g<100&&isFinite(mat)?{formula:`IF(AND(${c}$${TOT}<>"",$B${y}<>""),(${MAT}+${c}$${TOT})/(1-$B${y}),"")`}:'',{color:XC.ink,b:base,h:'right',nf:money})});
+    qs.forEach((q,j)=>{const c=LET(3+j), c4=LET(4+j);put(y,4+j,4+j,isFinite(g)&&g<100&&isFinite(mat)?{formula:`IF(AND(${c}$${TOT}<>"",${LEG?'TRUE':c4+'$'+pp+'<>""'},$B${y}<>""),(${MAT}+${c}$${TOT}${LEG?'':'+'+c4+'$'+pp})/(1-$B${y}),"")`}:'',{color:XC.ink,b:base,h:'right',nf:money})});
     ws.getRow(y).height=18;y++});
   blueRow(y,10);y++;
   }
   /* quote simulation */
   blueRow(y,20);put(y,X0,X1,(OPXS?'QUOTED CONDITIONS  ·  fixed by the quoting cell':'QUOTE SIMULATION  ·  type in the white cells'),{color:'FFCDDCF0',b:true,sz:9,wrap:false,ind:1});y++;
-  const inp=(r,c1,c2,v,nf)=>put(r,c1,c2,v,{fill:XC.ink,color:XC.brand,b:true,h:'right',nf,unlock:!OPXS,border:box('FF9DB8DA')});
-  const lab=(r,t)=>put(r,X0,3,t,{color:XC.ink,sz:9,ind:1,wrap:false});
-  const note=(r,c1,v)=>put(r,c1,X1,v,{color:'FFCDDCF0',sz:9,wrap:false,ind:1});
   const rq=y;blueRow(y,22);lab(y,'QUOTED QUANTITY');inp(y,4,5,M.qq!==''&&parseFloat(M.qq)>0?parseFloat(M.qq):null,'0');note(y,6,'pcs');const QQ=`$D$${rq}`;y++;
   const rp=y;blueRow(y,22);lab(y,'QUOTED PRICE');inp(y,4,5,M.qp!==''&&isFinite(parseFloat(M.qp))?parseFloat(M.qp):null,money);const QP=`$D$${rp}`;y++;
-  const rk=y;blueRow(y,22);lab(y,'PACKAGING');inp(y,4,5,(()=>{const c=packChoice(mk);return c?packXl(c):'None'})(),'@');put(y,6,6,'Qty:',{color:XC.ink,sz:9,h:'right'});inp(y,7,7,parseFloat(M.pn)>0?parseFloat(M.pn):1,'0.##');const PK=`$D$${rk}`,PN=`$G$${rk}`;y++;
-  const FR='0';
-  /* packaging options (lookup) */
-  const rowsPk=[['None',0],...PACKS().flatMap(l=>l.opts.map((o,i)=>[packXl({L:l,o}),o.c]))], po=y, rf=po;
-  rowsPk.forEach((q,i)=>{blueRow(y,16);put(y,X0,3,i?'':'Packaging options',{color:'FFCDDCF0',sz:8.5,ind:1,wrap:false,i:true});put(y,4,4,q[0],{color:'FFCDDCF0',sz:8.5,wrap:false});put(y,5,5,q[1],{color:'FFCDDCF0',sz:8.5,h:'right',nf:money});y++});
-  { const sg=packSug(mk); if(sg) note(po,6,'Tool suggestion for '+PACKS()[+M.pk].n+': '+sg) }
-  const OPN=`$D$${po}:$D$${po+rowsPk.length-1}`, OPT=`$D$${po}:$E$${po+rowsPk.length-1}`;
-  ws.getCell(rk,4).dataValidation={type:'list',allowBlank:false,formulae:[OPN],showErrorMessage:true,errorTitle:'Packaging',error:'Pick one of the listed packaging options.'};
+  /* the packaging rows above compare their quantity with the Quoted Quantity */
+  qs.forEach((q,i)=>{const ce=ws.getCell(pg,4+i); ce.value={formula:ce.value.formula.replace('$D$QQROW',QQ.replace('$D$','$D$'))}});
   ws.getCell(rq,4).dataValidation={type:'decimal',operator:'greaterThan',formulae:[0],allowBlank:true,showErrorMessage:true,error:'Enter a quantity above 0.'};
-  /* helpers (hidden column K): packaging total, per pc, freight per pc, machining at the quoted quantity, price, cost */
-  const H=n=>`$K$${n}`;
-  ws.getCell(`K${rq}`).value={formula:`IF(N(${QQ})>0,IFERROR(VLOOKUP(${PK},${OPT},2,FALSE),0)*MAX(1,N(${PN})),0)`}; /* packaging total */
-  ws.getCell(`K${rp}`).value={formula:`IF(N(${QQ})>0,${H(rq)}/${QQ},0)`}; /* packaging per pc */
-  ws.getCell(`K${rk}`).value={formula:`IF(N(${QQ})>0,N(${FR})/${QQ},0)`}; /* freight per pc */
-  ws.getCell(`K${rf}`).value={formula:M.out?`IF(N(${QQ})>0,${opv},"")`:`IF(N(${QQ})>0,${RATE}/60*(SUM(${SU})/${QQ}+SUM(${TT})),"")`}; /* machining per pc at the quoted quantity */
-  const rt1=y; ws.getCell(`K${rt1}`).value={formula:`IF(AND(N(${QQ})>0,ISNUMBER(${QP})),${QP}+${H(rp)}+${H(rk)},"")`}; /* price per piece */
+  /* helpers (hidden column K): packaging per pc and machining at the quoted quantity, price */
+  ws.getCell(`K${rq}`).value={formula:`IF(N(${QQ})>0,IF(${PK}="None",0,IFERROR(IF(N(${PN})>0,N(${PN}),ROUNDUP(${QQ}/${PER},0))*${PCOST}/${QQ},"")),0)`}; /* packaging per pc at the quoted quantity */
+  ws.getCell(`K${rp}`).value={formula:M.out?`IF(N(${QQ})>0,${opv},"")`:`IF(N(${QQ})>0,${RATE}/60*(SUM(${SU})/${QQ}+SUM(${TT})),"")`}; /* machining per pc at the quoted quantity */
+  const rt1=y; ws.getCell(`K${rt1}`).value={formula:LEG?`IF(AND(N(${QQ})>0,ISNUMBER(${QP}),ISNUMBER(${H(rq)})),${QP}+${H(rq)},"")`:`IF(AND(N(${QQ})>0,ISNUMBER(${QP})),${QP},"")`}; /* price per piece: the Quoted Price already carries the packaging (PAFs from before: packaging is added to it) */
   const TOTP=H(rt1);
-  put(rp,6,X1,{formula:`IF(AND(N(${QQ})>0,ISNUMBER(${QP}),ISNUMBER(${MAT}),N(${QP})>0),"$ /pc  ·  margin "&ROUND((1-(${MAT}+${H(rf)})/${QP})*100,1)&"%","$ /pc")`},{color:'FFCDDCF0',sz:9,wrap:false,ind:1});
-  put(rk,8,X1,{formula:`IF(${H(rp)}>0,"$ "&FIXED(${H(rp)},2)&"/pc"&IF(ISNUMBER(${TOTP}),"  ·  "&ROUND(${H(rp)}/${TOTP}*100,1)&"%",""),"")`},{color:'FFCDDCF0',sz:9,wrap:false,ind:1});
+  put(rp,6,X1,{formula:`IF(AND(N(${QQ})>0,ISNUMBER(${QP}),ISNUMBER(${MAT}),ISNUMBER(${H(rq)}),ISNUMBER(${H(rp)}),N(${QP})>0),"$ /pc  ·  margin "&ROUND((1-(${MAT}+${H(rp)}${LEG?'':'+'+H(rq)})/${QP})*100,1)&"%","$ /pc")`},{color:'FFCDDCF0',sz:9,wrap:false,ind:1});
   /* result */
   const priceRow=y;blueRow(y,34);for(let c=2;c<=X1;c++)ws.getCell(y,c).border={top:thin('FF6F93C4')};
   put(y,X0,6,{formula:`"PRICE PER PIECE  ·  EXW Parma-OH"`},{color:XC.ink,b:true,sz:10,wrap:false,ind:1,border:{top:thin('FF6F93C4')}});
   put(y,7,X1,{formula:`IF(ISNUMBER(${TOTP}),${TOTP},"—")`},{color:XC.ink,b:true,sz:20,h:'right',nf:money,border:{top:thin('FF6F93C4')}});y++;
   blueRow(y,20);put(y,X0,6,'FINAL MARGIN',{color:XC.ink,sz:9,ind:1,wrap:false});
-  put(y,7,X1,{formula:`IF(AND(ISNUMBER(${TOTP}),ISNUMBER(${MAT}),N(${TOTP})>0),1-(${MAT}+${H(rf)}+${H(rp)}+${H(rk)})/${TOTP},"—")`},{color:XC.ink,b:true,sz:12,h:'right',nf:'0.0%'});y++;
+  put(y,7,X1,{formula:`IF(AND(ISNUMBER(${TOTP}),ISNUMBER(${MAT}),ISNUMBER(${H(rq)}),ISNUMBER(${H(rp)}),N(${TOTP})>0),1-(${MAT}+${H(rp)}+${H(rq)})/${TOTP},"—")`},{color:XC.ink,b:true,sz:12,h:'right',nf:'0.0%'});y++;
   blueRow(y,20);put(y,X0,6,'LEAD TIME',{color:XC.ink,sz:9,ind:1,wrap:false});put(y,7,X1,ltFmt(M.lt)||'—',{color:XC.ink,b:true,sz:11,h:'right'});y++;
   blueRow(y,10);y++;
-  para('Price per piece = Quoted Price + packaging per piece (the packaging total divided by the Quoted Quantity). Final margin = 1 − (material piece cost + machining at the Quoted Quantity + packaging, per piece) ÷ price per piece. Price basis: EXW Parma-OH.',{sz:8});
+  para(LEG?'Price per piece = Quoted Price + packaging per piece (the packaging total divided by the Quoted Quantity). Final margin = 1 − (material piece cost + machining at the Quoted Quantity + packaging, per piece) ÷ price per piece. Price basis: EXW Parma-OH.':'Packaging is a cost per piece (crates or boxes × unit cost ÷ quantity), added after the material and machining costs; pick None to leave it out. Final margin = 1 − (material piece cost + machining at the Quoted Quantity + packaging, per piece) ÷ Quoted Price. Price basis: EXW Parma-OH.',{sz:8});
   para('All values come from the calculator at the time of generation; weights and prices follow the display units above (the calculation itself is metric).',{sz:8});
 
   /* Notes typed on this part's page: last block of the sheet, yellow cell as wide as the blue bands */
@@ -3625,9 +3652,9 @@ function resultsNow(){
   const PM=((window.__MCHP||{})[key]||[])[0], mat=PM&&Number.isFinite(PM.c)?PM.c:NaN;
   const qq=parseFloat(M.qq)>0?parseFloat(M.qq):0, qp=parseFloat(M.qp);
   const mach=qq>0?mchTotAt(key,qq):NaN;
-  const pc=packChoice(key), packTot=pc?pc.o.c*Math.max(1,parseFloat(M.pn)||1):0, pack=qq>0?packTot/qq:0;
-  const price=qq>0&&Number.isFinite(qp)?qp+pack:NaN;
-  const margin=price>0&&Number.isFinite(mat)&&Number.isFinite(mach)?1-(mat+mach+pack)/price:NaN;
+  const pc=packChoice(key,qq), pa=qq>0?packAt(key,qq):{pp:0}, pack=pa.pp;
+  const price=qq>0&&Number.isFinite(qp)?(pkLeg(key)?qp+pack:qp):NaN;
+  const margin=price>0&&Number.isFinite(mat)&&Number.isFinite(mach)&&Number.isFinite(pack)?1-(mat+mach+pack)/price:NaN;
   const cat={blocks:'BL',rods:'RD',rounds:'RN'}[tab]; let src='',age='';
   try{src=rSource(tab)}catch(e){}
   try{if(mfOn(cat))age=[...new Set(DG.mf[cat].map(x=>DIGGER_DATA[x.i][6]))].join('/');else{const a=DG.applied;if(a&&a.cat===cat&&!a.mat&&DIGGER_DATA[a.i])age=String(DIGGER_DATA[a.i][6]||'')}}catch(e){}
