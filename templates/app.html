@@ -3061,6 +3061,7 @@ function pafInfoSheets(wb){
   check('Add drawing'); check('Add dimensions'); check('Add quantity'); check('Add requested grade');
   y++; band('4  Quote');
   input('Date Moved to Quote Folder'); input('Date Quote Sent to Sales/Cust'); input('CSR that Sent Quote');
+  check('PAF locked on PAF tool');
   put(y,2,2,'☐',{h:'center',sz:14,font:'Segoe UI Symbol',b:true,fill:XC.soft,border:BOX(XC.brand2)}).dataValidation={type:'list',allowBlank:false,formulae:['"☐,☑"'],showErrorMessage:true,errorTitle:'Check box',error:'Pick ☐ or ☑ from the list.'};
   put(y,3,9,'PAF & Quote attached to opportunity',{b:true,ind:1,fill:XC.soft,border:{top:thin(XC.brand2),bottom:thin(XC.brand2)}}); ws.getRow(y).height=24; y++;
   ws.pageSetup.printArea=`A1:J${y}`;
