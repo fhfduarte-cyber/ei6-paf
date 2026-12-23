@@ -4115,7 +4115,7 @@ const LS={f:{},s:{c:-1,d:1}};
 const LS_COLS=[['PAF #',''],['Customer',''],['Description',''],['Status',''],['Parts','r'],['Quoted total','r'],['Updated',''],['By','']];
 function listRender(){
   const el=$('paflist'), L=lsGroups(PLAT.list||[]);
-  el.innerHTML=`<section class="homehead"><div><h2 class="hh">All PAFs</h2><p class="hs">Start a new quotation or open a saved PAF. <span class="mb-d">build ${BUILD}</span></p></div><span class="hact"><button type="button" class="pbtn" data-ls="mat" title="Excel file with the material and Digger lot(s) of every part of the locked PAFs">Materials report</button><button type="button" class="pbtn go newbtn" data-ls="new">+ New PAF</button></span></section>
+  el.innerHTML=`<section class="homehead"><div><h2 class="hh">All PAFs</h2><p class="hs">Start a new quotation or open a saved PAF. <span class="mb-d">build ${BUILD}</span></p></div><span class="hact"><button type="button" class="pbtn" data-ls="mat" title="Excel file with the material and Digger lot(s) of every part: all PAFs and only the locked ones">Materials report</button><button type="button" class="pbtn go newbtn" data-ls="new">+ New PAF</button></span></section>
   <section class="card"><header><h2>Saved PAFs</h2><span class="tag">Shared · ${L.length}</span></header><div class="body lsbody"><div class="lstools"><input id="ls-q" type="search" placeholder="Search PAF #, customer or description…" autocomplete="off"><button type="button" class="pbtn" data-ls="clr" id="ls-clr" hidden>Clear filters</button><span class="msg" id="ls-msg" role="status">${hx(PLAT.err)}</span></div>
   <div class="tablewrap"><table class="ft lst"><thead><tr>${LS_COLS.map((c,i)=>`<th class="${c[1]}" aria-sort="${LS.s.c===i?(LS.s.d>0?'ascending':'descending'):'none'}"><span class="thw"><button type="button" class="srt" data-srt="${i}">${c[0]}<i class="ar">${LS.s.c===i?(LS.s.d>0?'▲':'▼'):'↕'}</i></button><button type="button" class="fbt${LS.f[i]?' on':''}" data-fbt="${i}" aria-label="Filter ${c[0]}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 2h10L7 6.5V10L5 9V6.5z" fill="currentColor"/></svg></button></span></th>`).join('')}<th></th></tr></thead>
   <tbody>${L.map(r=>{const tot=(r.parts||[]).reduce((s,p)=>s+(Number.isFinite(p.price)&&Number.isFinite(p.qty)?p.price*p.qty:0),0);return `<tr data-q="${hx(((r.no||'')+' '+(r.cust||'')+' '+(r.desc||'')).toLowerCase())}" data-tot="${tot}" data-at="${hx(r.at||'')}"><td class="num"><b>${hx(r.no)}</b>${r._n>1?'<span class="vtag" title="Primary version · '+r._n+' versions">V'+(r.vn||1)+'</span>':''}</td><td>${hx(r.cust)}</td><td>${hx(r.desc)}</td><td><span class="chip st-${hx(r.status)}">${hx(ST[r.status]||r.status)}</span></td><td class="r num">${r.n||''}</td><td class="r num">${tot?fm(tot):'—'}</td><td>${hx(when(r.at))}</td><td data-uid="${hx(r.by)}">…</td><td class="r"><button type="button" class="pbtn" data-ls="open" data-id="${hx(r.id)}">Open</button> <button type="button" class="pbtn dng" data-ls="del" data-id="${hx(r.id)}" data-ids="${hx((r._ids||[r.id]).join(','))}" data-no="${hx(r.no)}" aria-label="Delete PAF ${hx(r.no)}">Delete</button></td></tr>`}).join('')||'<tr><td colspan="9" class="lsempty">No PAFs saved yet. Create one with “New PAF”, fill it in and press “Save”.</td></tr>'}</tbody>
@@ -4134,30 +4134,32 @@ function matLots(p,res){
   return {form:{blocks:'Block',rods:'Rod / Tube',rounds:'Round / Tube'}[tab]||tab, src, lots, age:String((res&&res.age)||'')};
 }
 async function matReport(btn){
-  const msg=$('ls-msg'), say=t=>{if(msg)msg.textContent=t}, L=(PLAT.list||[]).filter(r=>r.lock);
-  if(!PLAT.db)return; if(!L.length){say('There are no locked PAFs yet.');return}
+  const msg=$('ls-msg'), say=t=>{if(msg)msg.textContent=t}, L=(PLAT.list||[]).slice();
+  if(!PLAT.db)return; if(!L.length){say('There are no PAFs yet.');return}
   btn.disabled=true; const rows=[]; let done=0, fail=0;
   try{
     await rptLib();
     const one=async r=>{
       try{
         const q=await PLAT.db.doc('pafs/'+r.id+'/data/quote').get(), d=q.exists?q.data():null, parts=(d&&d.parts)||[], fz=(d&&d.frozen)||[];
-        parts.forEach((p,i)=>{const res=fz[i]||p.res||null, m=matLots(p,res), base=[r.no||'',r.vn||1,r.cust||'',p.no||'',p.desc||'',m.form,m.src,'','','','',(res&&res.qq)||'',r.lock&&r.lock.at?String(r.lock.at).slice(0,10):''];
-          if(!m.lots.length)rows.push(base); else m.lots.forEach(l=>rows.push([...base.slice(0,7),l.lot,l.desc,l.typ,l.n,base[11],base[12]]))});
+        parts.forEach((p,i)=>{const res=fz[i]||p.res||null, m=matLots(p,res), base=[r.no||'',r.vn||1,ST[r.status]||r.status||'',r.cust||'',p.no||'',p.desc||'',m.form,m.src,'','','','',(res&&res.qq)||'',r.lock&&r.lock.at?String(r.lock.at).slice(0,10):''], lk=!!r.lock;
+          if(!m.lots.length)rows.push({lk,v:base}); else m.lots.forEach(l=>rows.push({lk,v:[...base.slice(0,8),l.lot,l.desc,l.typ,l.n,base[12],base[13]]}))});
       }catch(e){fail++}
-      say('Reading locked PAFs… '+(++done)+' of '+L.length)};
+      say('Reading PAFs… '+(++done)+' of '+L.length)};
     const qu=[...L]; await Promise.all([0,1,2,3].map(async()=>{while(qu.length)await one(qu.shift())}));
-    rows.sort((a,b)=>String(a[0]).localeCompare(String(b[0]),undefined,{numeric:true})||(+a[1]-+b[1])||String(a[3]).localeCompare(String(b[3]),undefined,{numeric:true}));
+    rows.sort((a,b)=>String(a.v[0]).localeCompare(String(b.v[0]),undefined,{numeric:true})||(+a.v[1]-+b.v[1])||String(a.v[4]).localeCompare(String(b.v[4]),undefined,{numeric:true}));
     const wb=new ExcelJS.Workbook(); wb.creator='Ei6 PAF tool'; wb.created=new Date();
-    const ws=wb.addWorksheet('Materials',{views:[{state:'frozen',ySplit:1}]});
-    const H=[['PAF #',11],['Version',8],['Customer',24],['Part #',16],['Part description',34],['Material form',14],['Material source',58],['Lot',16],['Lot description',34],['Stock type',11],['Pieces (combined lots)',12],['Quoted qty',10],['Locked on',12]];
-    ws.columns=H.map(h=>({width:h[1]})); const hr=ws.addRow(H.map(h=>h[0])); hr.height=30;
-    hr.eachCell(c=>{c.font={name:'Arial',size:10,bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1E4860'}};c.alignment={vertical:'middle',wrapText:true}});
-    rows.forEach(r=>{const x=ws.addRow(r); x.eachCell({includeEmpty:true},c=>{c.font={name:'Arial',size:10};c.alignment={vertical:'top',wrapText:true};c.border={bottom:{style:'thin',color:{argb:'FFD6DCDC'}}}})});
-    ws.autoFilter={from:{row:1,column:1},to:{row:1,column:H.length}};
+    const H=[['PAF #',11],['Version',8],['Status',12],['Customer',24],['Part #',16],['Part description',34],['Material form',14],['Material source',58],['Lot',16],['Lot description',34],['Stock type',11],['Pieces (combined lots)',12],['Quoted qty',10],['Locked on',12]];
+    const sheet=(name,list)=>{
+      const ws=wb.addWorksheet(name,{views:[{state:'frozen',ySplit:1}]});
+      ws.columns=H.map(h=>({width:h[1]})); const hr=ws.addRow(H.map(h=>h[0])); hr.height=30;
+      hr.eachCell(c=>{c.font={name:'Arial',size:10,bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1E4860'}};c.alignment={vertical:'middle',wrapText:true}});
+      list.forEach(r=>{const x=ws.addRow(r.v); x.eachCell({includeEmpty:true},c=>{c.font={name:'Arial',size:10};c.alignment={vertical:'top',wrapText:true};c.border={bottom:{style:'thin',color:{argb:'FFD6DCDC'}}}})});
+      ws.autoFilter={from:{row:1,column:1},to:{row:1,column:H.length}}};
+    sheet('All PAFs',rows); sheet('Only locked PAF',rows.filter(r=>r.lk));
     const buf=await wb.xlsx.writeBuffer();
     await pafDownload(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'PAF_materials_report_'+new Date().toLocaleDateString('en-CA')+'.xlsx');
-    say('Materials report: '+rows.length+' row'+(rows.length===1?'':'s')+' from '+(L.length-fail)+' locked PAF'+(L.length-fail===1?'':'s')+(fail?' · '+fail+' could not be read':'')+'.');
+    say('Materials report: '+rows.length+' row'+(rows.length===1?'':'s')+' from '+(L.length-fail)+' PAF'+(L.length-fail===1?'':'s')+' ('+rows.filter(r=>r.lk).length+' rows in locked PAFs)'+(fail?' · '+fail+' could not be read':'')+'.');
   }catch(err){say(errTxt(err))}finally{btn.disabled=false}
 }
 async function pafDelete(id,no,btn){
