@@ -203,7 +203,7 @@
     for (let r = 2; r <= ws.rowCount; r++) {
       if (norm(val(ws.getCell(r, head['warehouse']))).toUpperCase() !== 'AGM12300') continue;
       const desc = norm(val(ws.getCell(r, head['description'])));
-      if (!/nominal|offall|scrap/i.test(desc)) continue;   // SCRAP is listed together with Offall
+      if (!/nominal|offall|scrap|remnant/i.test(desc)) continue;   // SCRAP and REMNANT are listed together with Offall
       const qty = num(val(ws.getCell(r, head['qty on hand'])));
       if (!(qty > 0)) continue;
       const lot = norm(val(ws.getCell(r, head['lot #'])));
@@ -226,7 +226,7 @@
       const age = /under\s*1/.test(ag) ? 1 : /over\s*3/.test(ag) ? 4 : /over\s*2/.test(ag) ? 3 : /over\s*1/.test(ag) ? 2 : 0;
       /* Electrodes: every line is ONE piece (Qty On Hand is its weight in lb, Unit Cost is $/lb): the piece cost is Qty x Unit Cost */
       const isEL = cat === 'EL';
-      rows.push([/offall|scrap/i.test(desc) ? 1 : 0, cat, d, lot, cat === 'FL' ? 'Flux Tubes' : desc.replace(/\s*(NOMINAL STOCK|OFFALL|SCRAP)\s*$/i, '').trim(), isEL ? 1 : qty, norm(val(ws.getCell(r, head['location']))), isEL ? Math.round(qty * cost * 100) / 100 : cost, age]);
+      rows.push([/offall|scrap|remnant/i.test(desc) ? 1 : 0, cat, d, lot, cat === 'FL' ? 'Flux Tubes' : desc.replace(/\s*(NOMINAL STOCK|OFFALL|SCRAP|REMNANT)\s*$/i, '').trim(), isEL ? 1 : qty, norm(val(ws.getCell(r, head['location']))), isEL ? Math.round(qty * cost * 100) / 100 : cost, age].concat(/remnant/i.test(desc) ? [1] : []));   // 10th field 1 = REMNANT (listed with the Offall only when the Digger's "+ remnant" box is ticked)
     }
     if (!rows.length) throw new Error('No usable stock rows found in the Parma "Data" sheet');
     return { source: srcName || 'Parma M Aged Report', rows };

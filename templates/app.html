@@ -1232,15 +1232,16 @@ function dgUpdate(cat,spec){
     spec={od:spec.od/25.4,L:spec.L/25.4,Q:spec.Q,txt:`ø${Lc(spec.od,0)} × ${Lc(spec.L,0)} ${LUl()} × ${spec.Q} pcs`};
     spec.vol=Math.PI/4*spec.od*spec.od*spec.L*spec.Q;
   }
-  const fams=[...new Set(DIGGER_DATA.filter(r=>r[1]===cat||(cat==='RD'&&(r[1]==='EL'||r[1]==='FL'))||(cat==='BL'&&r[1]==='EL')||(r[1]==='CL'&&r[4].toUpperCase().startsWith(cat))).map(r=>r[4]))].sort();
+  const fams=[...new Set(DIGGER_DATA.filter(r=>(!r[9]||DG.rem&&DG.rem[cat])&&(r[1]===cat||(cat==='RD'&&(r[1]==='EL'||r[1]==='FL'))||(cat==='BL'&&r[1]==='EL')||(r[1]==='CL'&&r[4].toUpperCase().startsWith(cat)))).map(r=>r[4]))].sort();
   if(DG.fam[cat]&&!fams.includes(DG.fam[cat]))DG.fam[cat]='';
   const best=[[],[]], usedO=lotsUsedElsewhere(cat);
   DIGGER_DATA.forEach(r=>{
     if(DG.fam[cat]&&r[4]!==DG.fam[cat])return;
     if(usedO.has(r[3]))return;   // already used as Feedstock by another part of this PAF
+    if(r[9]&&!(DG.rem&&DG.rem[cat]))return;   // remnant lots only with the "+ remnant" box
     const v=dgFit(cat,spec,r); if(v!=null)best[r[0]].push({r,v,i:DIGGER_DATA.indexOf(r)});
   });
-  DG.age=DG.age||{}; const hasAge=DIGGER_DATA.some(r=>r[8]>0); DG.smallest=DG.smallest||{};   // Offall only: filter by time in stock (Aging Period of the report)
+  DG.age=DG.age||{}; const hasAge=DIGGER_DATA.some(r=>r[8]>0), hasRem=DIGGER_DATA.some(r=>r[9]); DG.smallest=DG.smallest||{}; DG.rem=DG.rem||{};   // Offall only: filter by time in stock (Aging Period of the report)
   if(hasAge)best[1]=best[1].filter(x=>DG.age[x.r[8]||0]!==false);
   const prefCL=cat!=='BL'&&!!$((cat==='RD'?'r':'q')+'Collar').checked;   // Collar ticked in the Feedstock: collars come first
   const isCL=x=>x.r[1]==='CL'?0:1;
@@ -1250,10 +1251,10 @@ function dgUpdate(cat,spec){
   const qtyOf=r=>r[0]===1&&r[1]!=='EL'?Wu(r[5]*0.45359237,0):`${r[5]} pcs`;
   const availOf=r=>r[0]===1?1:r[5];
   const shortOf=(r,N)=>N>availOf(r)?`<span class="dgshort">Available (${availOf(r)} pc${availOf(r)>1?'s':''}) is less than demanded (${N} pcs)</span>`:'';
-  const liOf=({r,v,i,N,cost},col)=>`<li draggable="true" class="${inCombo(cat,i)?'inc ':''}${r[8]>0?'age'+r[8]:''}" data-i="${i}" title="Click to compare its cost · drag to the Feedstock box (or double-click) to use these dimensions" style="--c:var(${col})"><span class="lot">${r[8]>0?`<span class="agetag" title="Time in stock (Aging Period)">${AGE_SHORT[r[8]]}</span>`:''}<span class="fill" title="Whole order ÷ volume of the Feedstock pieces it needs">${nf(Math.min(100,spec.vol/(v*(N||1))*100),0)}%</span>${r[3]}</span><div class="row"><span class="meta">${r[1]==='CL'?'Collar · ':r[1]==='EL'?'Electrode · ':''}${dgSize(r)} ${LUl()} · ${qtyOf(r)}${r[6]?' · '+r[6]:''}</span>${ucOf(r)}<button type="button" class="dgadd" title="Add this lot to the combination" aria-label="Add this lot to the combination">${inCombo(cat,i)?'✓':'+'}</button></div>${isFinite(cost)?`<span class="dgpc" title="Cost of one demanded piece with this lot as the Feedstock: whole calculation (placement, cutting sequence, depreciation) × Unit Cost">Piece cost <b>$ ${nf(cost,2)}</b></span>`:''}${N?shortOf(r,N):''}</li>`;
+  const liOf=({r,v,i,N,cost},col)=>`<li draggable="true" class="${inCombo(cat,i)?'inc ':''}${r[8]>0?'age'+r[8]:''}" data-i="${i}" title="Click to compare its cost · drag to the Feedstock box (or double-click) to use these dimensions" style="--c:var(${col})"><span class="lot">${r[9]?'<span class="agetag" title="Remnant lot">REM</span>':''}${r[8]>0?`<span class="agetag" title="Time in stock (Aging Period)">${AGE_SHORT[r[8]]}</span>`:''}<span class="fill" title="Whole order ÷ volume of the Feedstock pieces it needs">${nf(Math.min(100,spec.vol/(v*(N||1))*100),0)}%</span>${r[3]}</span><div class="row"><span class="meta">${r[1]==='CL'?'Collar · ':r[1]==='EL'?'Electrode · ':''}${dgSize(r)} ${LUl()} · ${qtyOf(r)}${r[6]?' · '+r[6]:''}</span>${ucOf(r)}<button type="button" class="dgadd" title="Add this lot to the combination" aria-label="Add this lot to the combination">${inCombo(cat,i)?'✓':'+'}</button></div>${isFinite(cost)?`<span class="dgpc" title="Cost of one demanded piece with this lot as the Feedstock: whole calculation (placement, cutting sequence, depreciation) × Unit Cost">Piece cost <b>$ ${nf(cost,2)}</b></span>`:''}${N?shortOf(r,N):''}</li>`;
   DG.open=DG.open||{}; DG.combo=DG.combo||{}; DG.qtot=DG.qtot||{}; DG.qtot[cat]=spec.Q;
   { const k=dgDemKey(cat); DG.ckey=DG.ckey||{}; if(DG.adoptC&&DG.adoptC[cat]&&DG.ckey[cat]){DG.ckey[cat]=k} DG.adoptC&&(DG.adoptC[cat]=0); if(DG.ckey[cat]!==k){DG.ckey[cat]=k; DG.combo[cat]=[]} }
-  const ageUI=k=>k==='O'&&hasAge?`<div class="dgage" role="group" aria-label="Offall time in stock"><span>Time in stock</span>${[1,2,3,4].map(n=>`<label class="agechip age${n}"><input type="checkbox" data-age="${n}" ${DG.age[n]===false?'':'checked'}>${AGE_SHORT[n]}</label>`).join('')}<label class="agechip small" title="Smallest pieces (volume) first. Click again to undo and go back to the cost order."><input type="checkbox" data-small ${DG.smallest&&DG.smallest[cat]?'checked':''}>Smallest</label>${DG.smallest&&DG.smallest[cat]?'<button type="button" class="dgundo" data-undosmall>Undo</button>':''}</div>`:'';
+  const ageUI=k=>k==='O'&&(hasAge||hasRem)?`<div class="dgage" role="group" aria-label="Offall time in stock">${hasRem?`<label class="agechip rem" title="Also search the REMNANT lots of the stock report, together with the Offall"><input type="checkbox" data-rem ${DG.rem[cat]?'checked':''}>+ remnant</label>`:''}${hasAge?`<span>Time in stock</span>${[1,2,3,4].map(n=>`<label class="agechip age${n}"><input type="checkbox" data-age="${n}" ${DG.age[n]===false?'':'checked'}>${AGE_SHORT[n]}</label>`).join('')}`:''}<label class="agechip small" title="Smallest pieces (volume) first. Click again to undo and go back to the cost order."><input type="checkbox" data-small ${DG.smallest&&DG.smallest[cat]?'checked':''}>Smallest</label>${DG.smallest&&DG.smallest[cat]?'<button type="button" class="dgundo" data-undosmall>Undo</button>':''}</div>`:'';
   const sec=(k,title,a,col)=>`<details class="dgsec" data-k="${k}" ${DG.open[cat+k]?'open':''}><summary><span>${title}</span><b class="cnt">${a.length} fit</b></summary>${ageUI(k)}${a.length?`<ol class="dglist" data-k="${k}">${a.map(x=>liOf(x,col)).join('')}</ol>`:'<div class="none">No stock can make even 1 piece.</div>'}</details>`;
   box.innerHTML=`<div class="dgrow"><label for="dg-${cat}-fam">Material</label><select id="dg-${cat}-fam"><option value="">All</option>${fams.map(f=>`<option ${f===DG.fam[cat]?'selected':''}>${f}</option>`).join('')}</select></div>
     <div class="dgv">Stock that can make at least 1 piece of ${DG_CAT[cat]}${spec.rows?`<ul class="dgvl">${spec.rows.map((x,k)=>`<li>${x.lab?x.lab+': ':''}${x.dim} ${LUl()} × ${x.q} pcs</li>`).join('')}</ul>`:` <b>${spec.txt}</b>`}</div>
@@ -1263,6 +1264,7 @@ function dgUpdate(cat,spec){
   const fit5=()=>box.querySelectorAll('details.dgsec[open] ol.dglist').forEach(ol=>{const li=[...ol.children].slice(0,5); if(!li.length||!li[0].offsetHeight)return; const h=li.reduce((t,x)=>t+x.offsetHeight,0)+(li.length-1)*6; ol.style.maxHeight=(h+2)+'px'});
   box.querySelectorAll('input[data-small]').forEach(i=>i.addEventListener('change',()=>{DG.smallest=DG.smallest||{}; DG.smallest[cat]=i.checked; DG.open[cat+'O']=true; dgUpdate(cat,DG.last[cat])}));
   box.querySelectorAll('button[data-undosmall]').forEach(b=>b.addEventListener('click',()=>{DG.smallest[cat]=false; DG.open[cat+'O']=true; dgUpdate(cat,DG.last[cat])}));
+  box.querySelectorAll('input[data-rem]').forEach(i=>i.addEventListener('change',()=>{DG.rem=DG.rem||{}; DG.rem[cat]=i.checked; DG.open[cat+'O']=true; dgUpdate(cat,DG.last[cat])}));
   box.querySelectorAll('input[data-age]').forEach(i=>i.addEventListener('change',()=>{DG.age[i.dataset.age]=i.checked; DG.open[cat+'O']=true; dgUpdate(cat,DG.last[cat])}));
   box.querySelectorAll('details.dgsec').forEach(d=>d.addEventListener('toggle',()=>{DG.open[cat+d.dataset.k]=d.open; fit5()}));
   fit5();
@@ -4063,7 +4065,7 @@ function scMultiPlan(cat){
   if(!(Q>0))return {error:'Fill in the demanded part(s) first, so the Digger can search the Offall stock.'};
   const used=lotsUsedElsewhere(cat), cand=[];
   DIGGER_DATA.forEach((r,i)=>{
-    if(r[0]!==1||used.has(r[3])||(DG.fam[cat]&&r[4]!==DG.fam[cat]))return;
+    if(r[0]!==1||used.has(r[3])||(DG.fam[cat]&&r[4]!==DG.fam[cat])||(r[9]&&!(DG.rem&&DG.rem[cat])))return;
     if(dgFit(cat,spec,r)==null)return;
     const sim=dgSim(cat,r,Q); if(!sim)return;
     const cap=Math.max(1,sim.mx||Q), pk=lotPerKg(cat,r), q1=Math.min(cap,Q), s1=q1===Q?sim:dgSim(cat,r,q1);
@@ -4469,7 +4471,7 @@ platBoot();
     for (let r = 2; r <= ws.rowCount; r++) {
       if (norm(val(ws.getCell(r, head['warehouse']))).toUpperCase() !== 'AGM12300') continue;
       const desc = norm(val(ws.getCell(r, head['description'])));
-      if (!/nominal|offall|scrap/i.test(desc)) continue;   // SCRAP is listed together with Offall
+      if (!/nominal|offall|scrap|remnant/i.test(desc)) continue;   // SCRAP and REMNANT are listed together with Offall
       const qty = num(val(ws.getCell(r, head['qty on hand'])));
       if (!(qty > 0)) continue;
       const lot = norm(val(ws.getCell(r, head['lot #'])));
@@ -4492,7 +4494,7 @@ platBoot();
       const age = /under\s*1/.test(ag) ? 1 : /over\s*3/.test(ag) ? 4 : /over\s*2/.test(ag) ? 3 : /over\s*1/.test(ag) ? 2 : 0;
       /* Electrodes: every line is ONE piece (Qty On Hand is its weight in lb, Unit Cost is $/lb): the piece cost is Qty x Unit Cost */
       const isEL = cat === 'EL';
-      rows.push([/offall|scrap/i.test(desc) ? 1 : 0, cat, d, lot, cat === 'FL' ? 'Flux Tubes' : desc.replace(/\s*(NOMINAL STOCK|OFFALL|SCRAP)\s*$/i, '').trim(), isEL ? 1 : qty, norm(val(ws.getCell(r, head['location']))), isEL ? Math.round(qty * cost * 100) / 100 : cost, age]);
+      rows.push([/offall|scrap|remnant/i.test(desc) ? 1 : 0, cat, d, lot, cat === 'FL' ? 'Flux Tubes' : desc.replace(/\s*(NOMINAL STOCK|OFFALL|SCRAP|REMNANT)\s*$/i, '').trim(), isEL ? 1 : qty, norm(val(ws.getCell(r, head['location']))), isEL ? Math.round(qty * cost * 100) / 100 : cost, age].concat(/remnant/i.test(desc) ? [1] : []));   // 10th field 1 = REMNANT (listed with the Offall only when the Digger's "+ remnant" box is ticked)
     }
     if (!rows.length) throw new Error('No usable stock rows found in the Parma "Data" sheet');
     return { source: srcName || 'Parma M Aged Report', rows };
