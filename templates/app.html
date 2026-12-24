@@ -1373,15 +1373,15 @@ function depIso(dimsIn,kg){                             // ISO tab: P0 by grade,
   return {v:Math.max(q.floor,P0*g.R),P0,cls:'Offall',get txt(){return `${pre()} · size ${nf(v*100,0)}% of ${nf(q.vnom,0)} in³ (zone ${g.z}, R ${nf(g.R*100,1)}%)`}};
 }
 const MD_CACHE=new Map();   // the solver asks for the same Offall sizes over and over: memoize (the key carries the model, the grade and the weight)
-/* Production: the depreciation % of an Offall can be typed (most likely 100% for pieces returned to stock). Stored per Offall (its size / weight), applied after the rule. */
+/* Production and Quotation: the depreciation % of an Offall can be typed (most likely 100% for pieces returned to stock). Stored per Offall (its size / weight), applied after the rule. */
 function devOvGet(cat,key){const o=window.__DEVOV&&window.__DEVOV[cat]; const v=o&&o[key]; return typeof v==='number'?v:(window.__DEVOV&&window.__DEVOV.ALL===1?1:null)}   /* __DEVOV.ALL===1: every Offall at 100% (Multi-scenarios B); a typed value of one Offall still wins */
 function devOvApply(cat,key,m){
-  if(window.__PRODMODE!==true||!m)return m; const ov=devOvGet(cat,key); if(ov==null)return m;
+  if(!m)return m; const ov=devOvGet(cat,key); if(ov==null)return m;
   return {dev:ov,rule:m.dev,v:m.v,P:m.P,cls:m.cls,na:false,ovr:true,info:'Depreciation typed by the user: '+nf(ov*100,1)+'% (rule: '+nf((m.dev||0)*100,1)+'%)'};
 }
 /* Blocks: the cutting arrangement is chosen with the rule values; the typed % is applied afterwards to the Offall of the chosen arrangement (editing a % never re-shuffles the cut). */
 function devOvPost(r){
-  if(window.__PRODMODE!==true||!r||!window.__DEVOV||!(window.__DEVOV.ALL===1||(window.__DEVOV.BL&&Object.keys(window.__DEVOV.BL).length)))return;
+  if(!r||!window.__DEVOV||!(window.__DEVOV.ALL===1||(window.__DEVOV.BL&&Object.keys(window.__DEVOV.BL).length)))return;
   const seen=new Set(), fix=x=>{ if(!x||seen.has(x))return; seen.add(x);
     (x.opts||[]).forEach(op=>{ const L=op.fl||op.list||[];
       L.forEach(o=>{ if(!o||o.empty||!o.size||o.ovDone)return; o.ovDone=true; const k=devKey('BL',o), ov=devOvGet('BL',k); o.rule=o.dev; if(ov!=null){o.dev=ov; if(o.m)o.m=devOvApply('BL',k,o.m)} });
@@ -1397,7 +1397,6 @@ function devOvPost(r){
 }
 function devKey(cat,o){return cat==='BL'?o.size[0]+'|'+o.size[1]+'|'+o.size[2]:'k'+(+o.kg).toFixed(4)}
 function devCell(cat,o,html){
-  if(window.__PRODMODE!==true)return html;
   const k=devKey(cat,o), ov=devOvGet(cat,k), shown=Math.round(o.dev*1000)/10;
   return `<span class="devedit${ov!=null?' ovr':''}"><input type="number" min="0" max="100" step="0.1" value="${shown}" data-dov="${cat}" data-dk="${esc2(k)}" aria-label="Depreciation % of this Offall" title="${ov!=null?'Typed by you (the rule gives '+nf((o.rule!=null?o.rule:(o.m&&o.m.rule!=null?o.m.rule:o.dev))*100,1)+'%)':'Rule value; type another % to override'}">%${ov!=null?`<button type="button" class="devrst" data-dov="${cat}" data-dk="${esc2(k)}" title="Back to the rule value" aria-label="Back to the rule value">↺</button>`:''}</span>`;
 }
@@ -3100,7 +3099,7 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
   const cost=rCard(main,'Material Cost'), costSel=cost&&cost.querySelector('select:not([data-f])');
   const costRows=cost?[...cost.querySelectorAll('.in dl dt')].map(dt=>[rClean(dt.textContent),rClean(dt.nextElementSibling.textContent)]):[];
   const memos=cost?[...cost.querySelectorAll('.in p.memo, .in p.note')].map(n=>rClean(n.textContent)).filter(t=>!/^(Lowest|Drag|No dimensions)/.test(t)):[];
-  const cell=c=>{let col=null;const b=c.querySelector('b[style*="var(--"]');if(b){const m=/var\((--[\w-]+)\)/.exec(b.getAttribute('style'));if(m&&XC.off[m[1]])col=XC.off[m[1]]}return {t:rClean(c.textContent),span:c.colSpan||1,r:c.classList.contains('r'),col}};
+  const cell=c=>{const de=c.querySelector('.devedit'); if(de){const inp=de.querySelector('input'), ov=de.classList.contains('ovr'), mm=/rule gives ([\d.]+)%/.exec(inp.title||''); return {t:(inp.value||'0')+'%'+(ov?' ✎':''),span:c.colSpan||1,r:true,col:ov?'FFC00000':null,ovr:ov,cm:ov?'Depreciation edited by the user: '+(inp.value||'0')+'%'+(mm?' (rule value '+mm[1]+'%)':''):null,rule:mm?mm[1]:null}} let col=null;const b=c.querySelector('b[style*="var(--"]');if(b){const m=/var\((--[\w-]+)\)/.exec(b.getAttribute('style'));if(m&&XC.off[m[1]])col=XC.off[m[1]]}return {t:rClean(c.textContent),span:c.colSpan||1,r:c.classList.contains('r'),col}};
   const grab=t=>({head:[...t.querySelectorAll(':scope > thead > tr')].map(tr=>[...tr.children].map(cell)),body:[...t.querySelectorAll(':scope > tbody > tr')].map(tr=>[...tr.children].map(cell)),foot:[...t.querySelectorAll(':scope > tfoot > tr')].map(tr=>[...tr.children].map(cell))});
   const dv=rWithWeight(k,()=>{const c=rCard(main,'Devaluation'); if(!c)return null;
     const tg=c.querySelector('header .tag'), ts=[...c.querySelectorAll('table')], t0=ts.find(t=>!t.closest('details')), rl=ts.filter(t=>t.closest('details'));
@@ -3134,6 +3133,7 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
     const st=[];let c=X0;spans.forEach(s=>{st.push([c,c+s-1]);c+=s});
     const row=(cells,o)=>{let li=0,mx=1;cells.forEach(ce=>{const a=st[li],b=st[Math.min(li+ce.span-1,st.length-1)];
         put(y,a[0],b[1],ce.t,{...o,h:o.h||(ce.r?'right':'left'),color:o.color||ce.col||XC.fg,b:o.b||!!ce.col,ind:1,border:{bottom:thin(XC.line)}});
+        if(ce.cm)ws.getCell(y,a[0]).note={texts:[{text:ce.cm}]};
         mx=Math.max(mx,lines(ce.t,width(a[0],b[1])));li+=ce.span});
       ws.getRow(y).height=Math.max(18,mx*13+4);y++};
     head.forEach(h=>row(h,{fill:XC.soft,color:XC.brand,b:true}));
@@ -3189,6 +3189,7 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
   if(dv&&dv.t0){
     const mapRow=cells=>cells;
     grid(dv.t0.head.map(h=>h.map((c,i)=>({...c,r:i===2||i>=4}))),dv.t0.body.map(b=>b.map((c,i)=>({...c,r:b.length>1&&(i===2||i>=4)}))),[1,1,1,3,1,1],dv.t0.foot.map(f=>f.map((c,i)=>({...c,r:i===2||i>=4}))));
+    {const ed=[]; dv.t0.body.forEach(b=>b.forEach(ce=>{if(ce.ovr)ed.push(ce)})); if(ed.length)para('⚠ DEPRECIATION EDITED BY THE USER ('+ed.length+' Offall'+(ed.length>1?'s':'')+', marked ✎ in red above): '+ed.map(e=>e.t.replace(' ✎','')+(e.rule?' (rule '+e.rule+'%)':'')).join(' · ')+'. The rule value is not used for these.',{color:'FFC00000',b:true,sz:9})}
     dv.notes.forEach(n=>para(n,{sz:8.5}));
     if(dv.rules)dv.rules.forEach((rt0,ri)=>{y++;put(y,X0,X1,'DEPRECIATION RULES USED'+(dv.rules.length>1?(ri===0?' · PDF-N':' · PRD-N'):''),{color:XC.brand,b:true,sz:9,wrap:false});y++;
       const n=rt0.head[0].length; grid(rt0.head.map(h=>h.map(c=>({...c,r:false}))),rt0.body.map(b=>b.map((c,i)=>({...c,r:i===n-1&&n>1}))),n===3?[1,4,3]:Array(n).fill(1))});
