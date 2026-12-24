@@ -183,11 +183,21 @@
       const lb6 = Math.round(lbp * 1e6) / 1e6, od = fnum(m[1]), id = fnum(m[2]), L = Number(m[3]);
       flux.push({ name: x.name, grp: 'Flux Tubes', lb: lb6, L, kg: r9(lb6 / 0.45359237), w: x.w, d: [od, L], id, q: x.q });
     });
+    /* ISO Rounds (section "ISO Rounds"): 'ISO 7.5X7.6 PFI-20', 'ISO 7" x 11" ISO-63', 'ISO 28.5\u201d x 30.5\u201d PFI-35' = OD x length. Only the rows with a weight (TL Weight) and a price ($/lb, or Prefered Price per piece \u00f7 weight) and numeric sizes ('5xV' and '9-11' are left out). They join BOTH the Rods and the Rounds lists (group "ISO Rounds"). */
+    const isoR = [];
+    const ikey = Object.keys(secs).find(k => /^iso\s*rounds?$/i.test(k));
+    if (ikey) secs[ikey].forEach(x => {
+      const m = /^\s*(?:ISO\s+)?(\d+(?:\.\d+)?)\s*["\u201d\u201c]?\s*[xX\u00d7]\s*(\d+(?:\.\d+)?)\s*["\u201d\u201c]?(?:\s+\S.*)?$/i.exec(x.name);
+      const lbp = x.lb > 0 ? x.lb : (x.f > 0 && x.w > 0 ? x.f / x.w : 0);
+      if (!m || !(lbp > 0) || !(x.w > 0)) return;
+      const lb6 = Math.round(lbp * 1e6) / 1e6, od = Number(m[1]), L = Number(m[2]);
+      isoR.push({ name: x.name.replace(/[\u201c\u201d]/g, '"'), grp: 'ISO Rounds', lb: lb6, L, kg: r9(lb6 / 0.45359237), w: x.w, d: [od, L], q: x.q });
+    });
     const blocks = [];
     [['Blocks', 'PFR blocks'], ['PF Blocks', 'PF Blocks'], ['SEC', 'SEC'], ['PFR-N Blocks', 'PFR-N Blocks'], ['ISO Blocks', 'ISO Blocks']]
       .forEach(([s, g]) => { if (secs[s]) blocks.push(...pick(s, 3, g)); });
     if (!blocks.length) throw new Error('No block prices found');
-    return { prices_blocks: blocks, prices_rods: pick('Extruded rods', 2).concat(flux), prices_rounds: pick('PDF-N Molded Rounds', 2) };
+    return { prices_blocks: blocks, prices_rods: pick('Extruded rods', 2).concat(flux, isoR), prices_rounds: pick('PDF-N Molded Rounds', 2).concat(isoR) };
   }
 
   /* ---------- Parma M Aged Report (sheet "Data") ---------- */
