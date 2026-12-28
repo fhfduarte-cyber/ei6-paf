@@ -3151,6 +3151,11 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
   put(3,X0,X1,`Raw material calculator  ·  ${tabName}${partName?'  ·  '+partName:''}  ·  Created ${dUS(meta.date)}  ·  Units: ${UNIT.us?'US (in, lb)':'Metric (mm, kg)'}  ·  White cells in the blue panel are meant to simulate the quote; the sheet is not protected.`,{color:'FFCDDCF0',sz:8.5,wrap:false});
   y=4;
 
+  /* Notes typed on this part's page: between the header and section 1, yellow cell as wide as the blue bands */
+  band('Notes');
+  { const nt=String(meta.note||''), ce=put(y,X0,X1,nt,{fill:'FFFFF2CC',sz:10,color:XC.fg,border:box(XC.line)}); ce.alignment={vertical:'top',horizontal:'left',wrapText:true,indent:0};
+    ws.getRow(y).height=Math.max(34,nt.split('\n').reduce((a,l)=>a+lines(l||' ',width(X0,X1)),0)*13+6); y++ }
+
   /* 1 */
   band('1  Feedstock and demanded part(s)');
   put(y,X0,X0,'Source',{color:XC.brand,b:true});put(y,X0+1,X1,rSource(k),{b:true});ws.getRow(y).height=Math.max(18,lines(rSource(k),width(3,9))*13+4);y++;
@@ -3313,11 +3318,6 @@ async function pafAddSheet(wb,k,mk,meta,sheetName){
   blueRow(y,10);y++;
   para(LEG?'Price per piece = Quoted Price + packaging per piece (the packaging total divided by the Quoted Quantity). Final margin = 1 − (material piece cost + machining at the Quoted Quantity + packaging, per piece) ÷ price per piece. Price basis: EXW Parma-OH.':'Packaging is a cost per piece (crates or boxes × unit cost ÷ quantity), added after the material and machining costs; pick None to leave it out. Final margin = 1 − (material piece cost + machining at the Quoted Quantity + packaging, per piece) ÷ Quoted Price. Price basis: EXW Parma-OH.',{sz:8});
   para('All values come from the calculator at the time of generation; weights and prices follow the display units above (the calculation itself is metric).',{sz:8});
-
-  /* Notes typed on this part's page: last block of the sheet, yellow cell as wide as the blue bands */
-  band('Notes');
-  { const nt=String(meta.note||''), ce=put(y,X0,X1,nt,{fill:'FFFFF2CC',sz:10,color:XC.fg,border:box(XC.line)}); ce.alignment={vertical:'top',horizontal:'left',wrapText:true,indent:0};
-    ws.getRow(y).height=Math.max(34,nt.split('\n').reduce((a,l)=>a+lines(l||' ',width(X0,X1)),0)*13+6); y++ }
 
   /* no sheet protection: sections 2, 3 and 4 must be groupable / collapsible (Excel blocks the outline buttons on a protected sheet) */
   ws.pageSetup.printArea=`A1:J${y}`;
